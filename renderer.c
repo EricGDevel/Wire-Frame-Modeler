@@ -142,12 +142,12 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
             a4 = M4MulV4(projMat, a4);
             b4 = M4MulV4(projMat, b4);
             c4 = M4MulV4(projMat, c4);
-            Vec2 f_scr_a = {((float)renderer->settings->width / 2) * (a4.x + 1),
-                            (float)renderer->settings->height / 2 * (a4.y + 1)};
-            Vec2 f_scr_b = {(float)renderer->settings->width / 2 * (b4.x + 1),
-                            (float)renderer->settings->height / 2 * (b4.y + 1)};
-            Vec2 f_scr_c = {(float)renderer->settings->width / 2 * (c4.x + 1),
-                            (float)renderer->settings->height / 2 * (c4.y + 1)};
+            Vec2 f_scr_a = {800 * a4.x + (float)renderer->settings->width / 2,
+                            450 * a4.y + (float)renderer->settings->height / 2};
+            Vec2 f_scr_b = {800 * b4.x + (float)renderer->settings->width / 2,
+                            450 * b4.y + (float)renderer->settings->height / 2};
+            Vec2 f_scr_c = {800 * c4.x + (float)renderer->settings->width / 2,
+                            450 * c4.y + (float)renderer->settings->height / 2};
             Vec2i scr_a = (Vec2i){(int)f_scr_a.x, (int)f_scr_a.y};
             Vec2i scr_b = (Vec2i){(int)f_scr_b.x, (int)f_scr_b.y};
             Vec2i scr_c = (Vec2i){(int)f_scr_c.x, (int)f_scr_c.y};
