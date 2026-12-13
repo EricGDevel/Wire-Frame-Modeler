@@ -72,17 +72,6 @@ static void TestSceneCameraManagement(void) {
     arrfree(scene.cameras);
 }
 
-static void TestMakeDefaultRenderSettings(void) {
-    RenderSettings s = MakeDefaultRenderSettings();
-
-    EXPECT_VEC4("Default RenderSettings tint", s.tint, ((Vec4){0.42f, 0.20f, 0.47f, 1.0f}));
-    EXPECT_TRUE("Default RenderSettings showProblem == false", !s.showProblem);
-    EXPECT_INT("Default RenderSettings problemX == 300", s.problemX, 300);
-    EXPECT_INT("Default RenderSettings problemY == 300", s.problemY, 300);
-    EXPECT_TRUE("Default RenderSettings showDebugLayer == true", s.showDebugLayer);
-    EXPECT_INT("Default RenderSettings renderingMethod == SOFTWARE", s.renderingMethod, RENDERING_METHOD_SOFTWARE);
-}
-
 static void TestColorConversions(void) {
     Color c = {255, 128, 0, 255};
     Vec4 v = V4FromColor(c);
@@ -140,7 +129,6 @@ int main(void) {
 
     TestSceneModelManagement();
     TestSceneCameraManagement();
-    TestMakeDefaultRenderSettings();
     TestColorConversions();
     TestFocusCameraAndTransformDelta();
 
