@@ -2,6 +2,7 @@
 
 #include <raylib.h>
 
+#include "math.h"
 #include "stb_ds.h" // For dynamic arrays
 
 void plotPixel(Renderer *renderer, const int x, const int y, const Vec4 color) {
@@ -78,6 +79,10 @@ void bresenham(Renderer *renderer, const Vec2i p1, const Vec2i p2, const Vec4 co
     } else {
         bresenhamLowSlope(renderer, p1, p2, color);
     }
+}
+
+Vec4 transformNormal(Mat4 projMat, Vec3 normal){
+    return V3toV4(M3MulV3(M3Transpose(M3Inverse(M4toM3(projMat))), normal));;
 }
 
 RenderSettings MakeDefaultRenderSettings(void) {
@@ -164,10 +169,14 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
 
             // Indexes start from 1 according to obj spec
             Vec3 a = m->vertices[aIndex - 1], b = m->vertices[bIndex - 1], c = m->vertices[cIndex - 1];
+            Vec3 an = V3Add(m->normals[aIndex - 1], a),
+                 bn = V3Add(m->normals[bIndex - 1], b),
+                 cn = V3Add(m->normals[cIndex - 1], c);
             Vec4 a4 = V3toV4(a), b4 = V3toV4(b), c4 = V3toV4(c);
             a4 = M4MulV4(projMat, a4);
             b4 = M4MulV4(projMat, b4);
             c4 = M4MulV4(projMat, c4);
+            Vec4 an4 = transformNormal(projMat, an), bn4 = transformNormal(projMat, bn), cn4 = transformNormal(projMat, cn);
 
             bool azWithinBounds = (a4.w > 0) && (-a4.w <= a4.z) && (a4.z <= a4.w);
             bool bzWithinBounds = (b4.w > 0) && (-b4.w <= b4.z) && (b4.z <= b4.w);
