@@ -64,7 +64,7 @@ Mat4 getCameraTransform(Camera *cam, Renderer *renderer, Mat4 modelTransform) {
     if (cam->pType == PTOrthographic) {
         p = M4Orthographic(cam->left, cam->right, cam->bottom, cam->top, cam->zNear, cam->zFar);
     } else if (cam->pType == PTPerspective) {
-        p = M4Perspective(cam->fov, (float)renderer->settings->width / renderer->settings->height, cam->zNear,
+        p = M4Perspective(cam->fov, 1, cam->zNear,
                           cam->zFar);
     }
     return M4MulM4(p, M4MulM4(lookAtMat, modelTransform));
@@ -143,11 +143,11 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
             b4 = M4MulV4(projMat, b4);
             c4 = M4MulV4(projMat, c4);
             Vec2 f_scr_a = {800 * a4.x + (float)renderer->settings->width / 2,
-                            450 * a4.y + (float)renderer->settings->height / 2};
+                            800 * a4.y + (float)renderer->settings->height / 2};
             Vec2 f_scr_b = {800 * b4.x + (float)renderer->settings->width / 2,
-                            450 * b4.y + (float)renderer->settings->height / 2};
+                            800 * b4.y + (float)renderer->settings->height / 2};
             Vec2 f_scr_c = {800 * c4.x + (float)renderer->settings->width / 2,
-                            450 * c4.y + (float)renderer->settings->height / 2};
+                            800 * c4.y + (float)renderer->settings->height / 2};
             Vec2i scr_a = (Vec2i){(int)f_scr_a.x, (int)f_scr_a.y};
             Vec2i scr_b = (Vec2i){(int)f_scr_b.x, (int)f_scr_b.y};
             Vec2i scr_c = (Vec2i){(int)f_scr_c.x, (int)f_scr_c.y};
