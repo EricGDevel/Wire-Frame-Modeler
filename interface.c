@@ -255,7 +255,7 @@ Vec3 TransformDeltaByCamera(Vec3 localDelta, const Camera *cam, bool relativeToC
 //
 void CreateInterface(RenderSettings *settings, Scene *scene) {
     static bool showInterface = true;
-    static bool controlActiveModel = true; // true = control active model, false = control active camera
+    static bool controlActiveModel = false; // false = control active camera (default), true = control active model
     static bool relativeToCamera = false; // false = World coordinates, true = Relative to active camera
 
     // Ensure at least one camera exists
@@ -315,6 +315,12 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
             if (IsKeyPressed(KEY_GRAVE)) {
                 showInterface = !showInterface;
             }
+            if (IsKeyPressed(KEY_M)) {
+                controlActiveModel = !controlActiveModel;
+            }
+            if (IsKeyPressed(KEY_G)) {
+                relativeToCamera = !relativeToCamera;
+            }
 
             Camera *activeCam = (arrlen(scene->cameras) > 0) ? &scene->cameras[scene->activeCameraIndex] : NULL;
             Model *activeMod = (arrlen(scene->models) > 0 && scene->activeModelIndex >= 0 &&
@@ -346,10 +352,11 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
                 if (dt <= 0.0f) {
                     dt = 1.0f / 60.0f;
                 }
-                float moveStep = (scene->step > 0.0f ? scene->step : 1.0f) * dt;
-                float rotStep = (scene->step > 0.0f ? scene->step : 1.0f) * dt;
+                float speedMult = (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) ? 3.0f : 1.0f;
+                float moveStep = (scene->step > 0.0f ? scene->step : 1.0f) * speedMult * dt;
+                float rotStep = (scene->step > 0.0f ? scene->step : 1.0f) * speedMult * dt;
 
-                // Keyboard translation: WASD + Space (up) + Shift (down)
+                // Keyboard translation: WASD + Space (up) + Ctrl (down)
                 Vec3 moveDelta = {0.0f, 0.0f, 0.0f};
                 if (IsKeyDown(KEY_D)) {
                     moveDelta.x += moveStep;
@@ -360,7 +367,7 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
                 if (IsKeyDown(KEY_SPACE)) {
                     moveDelta.y += moveStep;
                 }
-                if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) {
+                if (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)) {
                     moveDelta.y -= moveStep;
                 }
                 if (IsKeyDown(KEY_W)) {
@@ -372,9 +379,9 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
 
                 if (V3LengthSquared(moveDelta) > EPSILON) {
                     Vec3 worldDelta = TransformDeltaByCamera(moveDelta, activeCam, relativeToCamera);
-                    *targetPos = V3Sub(*targetPos, worldDelta);
+                    *targetPos = V3Add(*targetPos, worldDelta);
                     if (!controlActiveModel && activeCam != NULL) {
-                        activeCam->target = V3Sub(activeCam->target, worldDelta);
+                        activeCam->target = V3Add(activeCam->target, worldDelta);
                     }
                 }
 
@@ -581,8 +588,8 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
             left += iconButtonSize + 2;
 
             if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                tooltip = relativeToCamera ? "Movement: Relative to Active Camera (Click for World)"
-                                           : "Movement: World Coordinates (Click for Camera-Relative)";
+                tooltip = relativeToCamera ? "Movement: Relative to Active Camera (Shortcut: G)"
+                                           : "Movement: World Coordinates (Shortcut: G)";
             }
 
             GuiToggle(rect, GuiIconText(relativeToCamera ? ICON_CAMERA : ICON_BOX_GRID, NULL), &relativeToCamera);
@@ -636,7 +643,7 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
                 right -= iconButtonSize + 2;
 
                 if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                    tooltip = "Control active model with keyboard/mouse (WASD/QE, Arrows, Drag)";
+                    tooltip = "Control active model (Shortcut: M) - WASD/Space/Ctrl, QE/Arrows, Drag";
                 }
 
                 GuiToggle(rect, GuiIconText(ICON_PLAYER, NULL), &controlActiveModel);
@@ -965,7 +972,7 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
                 right -= iconButtonSize + 2;
 
                 if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                    tooltip = "Control active camera with keyboard/mouse (WASD/QE, Arrows, Drag)";
+                    tooltip = "Control active camera (Default, Shortcut: M) - WASD/Space/Ctrl, QE/Arrows, Drag";
                 }
 
                 bool controlCamera = !controlActiveModel;
