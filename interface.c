@@ -254,6 +254,13 @@ Vec3 TransformDeltaByCamera(Vec3 localDelta, const Camera *cam, bool relativeToC
 // Handling controls and creating the GUI
 //
 void CreateInterface(RenderSettings *settings, Scene *scene) {
+    static bool styleInitialized = false;
+    if (!styleInitialized) {
+        GuiSetStyle(DEFAULT, TEXT_COLOR_NORMAL, 0x222222ff);
+        GuiSetStyle(DEFAULT, LINE_COLOR, 0x334455ff);
+        styleInitialized = true;
+    }
+
     static bool showInterface = true;
     static bool controlActiveModel = false; // false = control active camera (default), true = control active model
     static bool relativeToCamera = false; // false = World coordinates, true = Relative to active camera
@@ -492,8 +499,8 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
 
     const char *tooltip = NULL;
     {
-        Color background = GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_NORMAL));
-        background.a = 200;
+        Color background = GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR));
+        background.a = 235;
         DrawRectangleRec(uiRect, background);
         GuiGroupBox(uiRect, "Controls");
         uiLeft += margin;
@@ -563,15 +570,30 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
             left += iconButtonSize + 2;
 
             if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                tooltip = "Background tint";
+                tooltip = "Background color";
             }
 
             if (GuiButton(rect, GuiIconText(ICON_COLOR_BUCKET, NULL))) {
-                colorPickerValue = &settings->tint;
+                colorPickerValue = &settings->backgroundColor;
                 colorPickerX = left + 8;
                 colorPickerY = uiTop + 8;
             }
-            GuiDrawRectangle(rect, 3, ColorFromV4(settings->tint), BLANK);
+            GuiDrawRectangle(rect, 3, ColorFromV4(settings->backgroundColor), BLANK);
+        }
+        {
+            Rectangle rect = (Rectangle){left, uiTop, iconButtonSize, iconButtonSize};
+            left += iconButtonSize + 2;
+
+            if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
+                tooltip = "Wireframe color";
+            }
+
+            if (GuiButton(rect, GuiIconText(ICON_BRUSH_CLASSIC, NULL))) {
+                colorPickerValue = &settings->wireframeColor;
+                colorPickerX = left + 8;
+                colorPickerY = uiTop + 8;
+            }
+            GuiDrawRectangle(rect, 3, ColorFromV4(settings->wireframeColor), BLANK);
         }
         {
             Rectangle rect = (Rectangle){left, uiTop, iconButtonSize, iconButtonSize};
@@ -1175,6 +1197,91 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
             if (lock) {
                 GuiUnlock();
             }
+        }
+    }
+
+    // ========================================================================
+    // RENDER SETTINGS
+    // ========================================================================
+    static bool showRenderSettings = false;
+    {
+        Rectangle rect = (Rectangle){uiLeft - margin / 2, uiTop + margin / 2, margin, margin};
+        GuiCheckBox(rect, NULL, &showRenderSettings);
+
+        GuiLine((Rectangle){uiLeft + margin, uiTop + margin, uiWidth - margin * 2, 0}, "Render Settings");
+        uiTop += 2 * margin;
+    }
+
+    if (showRenderSettings) {
+        float rowHeight = 18;
+        { // Color swatches row
+            float left = uiLeft + margin;
+            Rectangle labelRect = (Rectangle){left, uiTop + 4, 52, 16};
+            GuiDrawText("colors: ", labelRect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+            left += labelRect.width + 2;
+
+            Vec4 *colorPtrs[] = {
+                &settings->backgroundColor, &settings->wireframeColor,  &settings->activeModelColor,
+                &settings->boundingBoxColor, &settings->vertexNormalColor, &settings->faceNormalColor,
+                &settings->cameraWidgetColor,
+            };
+            const char *colorTips[] = {
+                "Background Color", "Wireframe Color",   "Active Model Color", "Bounding Box Color",
+                "Vertex Normal Color", "Face Normal Color", "Camera Widget Color",
+            };
+            int colorCount = (int)(sizeof(colorPtrs) / sizeof(colorPtrs[0]));
+            for (int i = 0; i < colorCount; ++i) {
+                Rectangle rect = (Rectangle){left, uiTop, iconButtonSize, iconButtonSize};
+                left += iconButtonSize + 4;
+                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
+                    tooltip = colorTips[i];
+                }
+                if (GuiButton(rect, NULL)) {
+                    colorPickerValue = colorPtrs[i];
+                    colorPickerX = (int)left + 8;
+                    colorPickerY = uiTop + 8;
+                }
+                GuiDrawRectangle((Rectangle){rect.x + 3, rect.y + 3, rect.width - 6, rect.height - 6}, 1,
+                                 GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)), ColorFromV4(*colorPtrs[i]));
+            }
+            uiTop += iconButtonSize + 4;
+        }
+        { // Overlay toggles row
+            float left = uiLeft + margin;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Cameras", &settings->showCameras);
+            left += 82;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Axes", &settings->showWorldAxes);
+            left += 62;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Stats", &settings->showStats);
+            left += 66;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Wireframe", &settings->showWireframe);
+            uiTop += rowHeight;
+        }
+        { // Viewport & normals row
+            float left = uiLeft + margin;
+            Rectangle labelRect = (Rectangle){left, uiTop, 64, 16};
+            GuiDrawText("normLen: ", labelRect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+            left += labelRect.width + 2;
+            BOX_FLOAT_CLAMP0(&settings->normalLength, &left, uiTop, "Drawn normal vector length");
+
+            left += 6;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Scale Win", &settings->scaleWithWindow);
+            left += 88;
+            Rectangle ppuLabel = (Rectangle){left, uiTop, 52, 16};
+            GuiDrawText("px/unit: ", ppuLabel, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+            left += ppuLabel.width + 2;
+            BOX_FLOAT_CLAMP0(&settings->pixelsPerUnit, &left, uiTop, "Pixels per NDC unit (fixed scale mode)");
+            uiTop += rowHeight;
+        }
+        { // HW2-ready toggles row
+            float left = uiLeft + margin;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Backface Cull", &settings->backfaceCulling);
+            left += 112;
+            Rectangle ssaaLabel = (Rectangle){left, uiTop, 42, 16};
+            GuiDrawText("SSAA: ", ssaaLabel, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+            left += ssaaLabel.width + 2;
+            BOX_INT_CLAMP(&settings->ssaaFactor, 1, 4, &left, uiTop, "Supersampling anti-aliasing factor (1-4)");
+            uiTop += rowHeight + margin / 2;
         }
     }
 

@@ -4,13 +4,13 @@
 
 #include "stb_ds.h" // For dynamic arrays
 
-void plotPixel(Renderer *renderer, const int x, const int y) {
+void plotPixel(Renderer *renderer, const int x, const int y, const Vec4 color) {
     if (0 <= x && x < renderer->settings->width && 0 <= y && y < renderer->settings->height) {
-        renderer->pixels[y * renderer->settings->width + x] = renderer->settings->tint;
+        renderer->pixels[y * renderer->settings->width + x] = color;
     }
 }
 
-void bresenhamHighSlope(Renderer *renderer, const Vec2i p1, const Vec2i p2) {
+void bresenhamHighSlope(Renderer *renderer, const Vec2i p1, const Vec2i p2, const Vec4 color) {
     int x = p1.x;
     int y = p1.y;
     int dir_x = p2.x >= p1.x ? 1 : -1;
@@ -22,7 +22,7 @@ void bresenhamHighSlope(Renderer *renderer, const Vec2i p1, const Vec2i p2) {
     int d = 2 * dx - dy;
     int de = 2 * dx;
     int dne = 2 * (dx - dy);
-    plotPixel(renderer, x, y);
+    plotPixel(renderer, x, y, color);
     for (int y_curr = p1.y; y_curr != p2.y; y_curr += dir_y) {
         if (d < 0) {
             d += de;
@@ -30,11 +30,11 @@ void bresenhamHighSlope(Renderer *renderer, const Vec2i p1, const Vec2i p2) {
             x += dir_x; //advance x
             d += dne;
         }
-        plotPixel(renderer, x, y_curr);
+        plotPixel(renderer, x, y_curr, color);
     }
 }
 
-void bresenhamLowSlope(Renderer *renderer, const Vec2i p1, const Vec2i p2) {
+void bresenhamLowSlope(Renderer *renderer, const Vec2i p1, const Vec2i p2, const Vec4 color) {
     int y = p1.y;
     int x = p1.x;
     int dir_x = p2.x >= p1.x ? 1 : -1;
@@ -46,7 +46,7 @@ void bresenhamLowSlope(Renderer *renderer, const Vec2i p1, const Vec2i p2) {
     int d = 2 * dy - dx;
     int de = 2 * dy;
     int dne = 2 * (dy - dx);
-    plotPixel(renderer, x, y);
+    plotPixel(renderer, x, y, color);
     for (int x_curr = p1.x; x_curr != p2.x; x_curr += dir_x) {
         if (d < 0) {
             d += de;
@@ -54,7 +54,7 @@ void bresenhamLowSlope(Renderer *renderer, const Vec2i p1, const Vec2i p2) {
             y += dir_y; //advance y
             d += dne;
         }
-        plotPixel(renderer, x_curr, y);
+        plotPixel(renderer, x_curr, y, color);
     }
 }
 
@@ -70,23 +70,43 @@ Mat4 getCameraTransform(Camera *cam, Renderer *renderer, Mat4 modelTransform) {
     return M4MulM4(p, M4MulM4(lookAtMat, modelTransform));
 }
 
-void bresenham(Renderer *renderer, const Vec2i p1, const Vec2i p2) {
+void bresenham(Renderer *renderer, const Vec2i p1, const Vec2i p2, const Vec4 color) {
     //bresenham works in 2d coordinates
     // This is just from the ppt, might need to expand cases
     if (ABS(p2.y - p1.y) > ABS(p2.x - p1.x)) {
-        bresenhamHighSlope(renderer, p1, p2);
+        bresenhamHighSlope(renderer, p1, p2, color);
     } else {
-        bresenhamLowSlope(renderer, p1, p2);
+        bresenhamLowSlope(renderer, p1, p2, color);
     }
 }
 
 RenderSettings MakeDefaultRenderSettings(void) {
     RenderSettings settings = {};
-    settings.tint = (Vec4){0.42f, 0.20f, 0.47f, 1.0f};
+
+    settings.backgroundColor = (Vec4){0.10f, 0.10f, 0.13f, 1.0f};
+    settings.wireframeColor = (Vec4){0.85f, 0.90f, 1.0f, 1.0f};
+    settings.activeModelColor = (Vec4){0.35f, 0.95f, 0.65f, 1.0f};
+    settings.boundingBoxColor = (Vec4){1.0f, 0.85f, 0.20f, 1.0f};
+    settings.vertexNormalColor = (Vec4){0.25f, 0.85f, 1.0f, 1.0f};
+    settings.faceNormalColor = (Vec4){1.0f, 0.50f, 0.20f, 1.0f};
+    settings.cameraWidgetColor = (Vec4){1.0f, 0.35f, 0.75f, 1.0f};
+
+    settings.showDebugLayer = true;
+    settings.showCameras = true;
+    settings.showWorldAxes = false;
+    settings.showStats = true;
+    settings.normalLength = 0.2f;
+    settings.scaleWithWindow = true;
+    settings.pixelsPerUnit = 450.0f;
+
     settings.showProblem = false;
     settings.problemX = 300;
     settings.problemY = 300;
-    settings.showDebugLayer = true;
+
+    settings.showWireframe = true;
+    settings.backfaceCulling = false;
+    settings.ssaaFactor = 1;
+
     settings.renderingMethod = RENDERING_METHOD_SOFTWARE;
     return settings;
 }
@@ -100,11 +120,11 @@ static Vec2i V4toScreen(Vec4 v, const Renderer *r) {
 }
 
 void RenderScene(Scene *scene, Renderer *renderer, double time) {
-    // Note that 'TextFormat' uses global storage for the strings it returns, so don't save pointers
-    // to those directly if you need to store them long-term, copy the result into a persistant buffer.
-    DrawText(TextFormat("Drawing scene with %d models", 0), 400, 100, 10, BLACK); //TODO: revert %d=0 to be model amount
-
     RenderSettings *settings = renderer->settings;
+
+    if (settings->showStats) {
+        DrawText(TextFormat("FPS: %d | Models: %d", GetFPS(), (int)arrlen(scene->models)), 420, 12, 12, WHITE);
+    }
 
     // Set background color before drawing model wireframes
     for (int y = 0; y < settings->height; ++y) {
@@ -116,10 +136,7 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
                 DrawCircleLines(x, y, 2, RED);
                 DrawText("^problem", x, y + 2, 8, RED);
             } else {
-                pixel->r = (((float)x / (float)(renderer->settings->width)) + renderer->settings->tint.r) / 2.f;
-                pixel->g = (((float)y / (float)(renderer->settings->height)) + renderer->settings->tint.g) / 2.f;
-                pixel->b = (((sin(time) + 1.0) / 2.0) + renderer->settings->tint.b) / 2.f;
-                pixel->a = 255;
+                *pixel = settings->backgroundColor;
             }
         }
     }
@@ -129,9 +146,10 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
         Model *m = &scene->models[modelIndex];
         Mat4 projMat = getCameraTransform(&scene->cameras[scene->activeCameraIndex], renderer,
                                           scene->models[modelIndex].modelTransform);
-        if (scene->models[modelIndex].hidden) {
+        if (scene->models[modelIndex].hidden || !settings->showWireframe) {
             continue;
         }
+        Vec4 edgeColor = (modelIndex == scene->activeModelIndex) ? settings->activeModelColor : settings->wireframeColor;
         for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
             TriangleFace *f = &m->faces[faceIndex];
             int aIndex = f->a.v, bIndex = f->b.v, cIndex = f->c.v;
@@ -161,13 +179,13 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
 
             // Draw visable wireframe lines
             if (azWithinBounds && bzWithinBounds) {
-                bresenham(renderer, scr_a, scr_b);
+                bresenham(renderer, scr_a, scr_b, edgeColor);
             }
             if (bzWithinBounds && czWithinBounds) {
-                bresenham(renderer, scr_b, scr_c);
+                bresenham(renderer, scr_b, scr_c, edgeColor);
             }
             if (czWithinBounds && azWithinBounds) {
-                bresenham(renderer, scr_a, scr_c);
+                bresenham(renderer, scr_a, scr_c, edgeColor);
             }
         }
     }

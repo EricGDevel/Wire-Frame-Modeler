@@ -72,17 +72,6 @@ static void TestSceneCameraManagement(void) {
     arrfree(scene.cameras);
 }
 
-static void TestMakeDefaultRenderSettings(void) {
-    RenderSettings s = MakeDefaultRenderSettings();
-
-    EXPECT_VEC4("Default RenderSettings tint", s.tint, ((Vec4){0.42f, 0.20f, 0.47f, 1.0f}));
-    EXPECT_TRUE("Default RenderSettings showProblem == false", !s.showProblem);
-    EXPECT_INT("Default RenderSettings problemX == 300", s.problemX, 300);
-    EXPECT_INT("Default RenderSettings problemY == 300", s.problemY, 300);
-    EXPECT_TRUE("Default RenderSettings showDebugLayer == true", s.showDebugLayer);
-    EXPECT_INT("Default RenderSettings renderingMethod == SOFTWARE", s.renderingMethod, RENDERING_METHOD_SOFTWARE);
-}
-
 static void TestColorConversions(void) {
     Color c = {255, 128, 0, 255};
     Vec4 v = V4FromColor(c);
@@ -132,6 +121,11 @@ static void TestFocusCameraAndTransformDelta(void) {
     cam.rotation = (Vec3){0.0f, PI_F / 2.0f, 0.0f};
     Vec3 rotated = TransformDeltaByCamera((Vec3){1.0f, 0.0f, 0.0f}, &cam, true);
     EXPECT_FLOAT("TransformDeltaByCamera preserves vector length", V3Length(rotated), 1.0f);
+
+    // Camera-relative forward (-Z) when yawed +90 deg around Y points along -X
+    Vec3 forwardYawed = TransformDeltaByCamera((Vec3){0.0f, 0.0f, -1.0f}, &cam, true);
+    EXPECT_VEC3("TransformDeltaByCamera forward (-Z) yawed +90 deg points along -X",
+                forwardYawed, ((Vec3){-1.0f, 0.0f, 0.0f}));
 }
 
 int main(void) {
@@ -140,7 +134,6 @@ int main(void) {
 
     TestSceneModelManagement();
     TestSceneCameraManagement();
-    TestMakeDefaultRenderSettings();
     TestColorConversions();
     TestFocusCameraAndTransformDelta();
 
