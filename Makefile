@@ -1,5 +1,52 @@
-# Compiler and flags (matches build-linux.sh)
-CC          ?= gcc
+# Auto-detect platform if not specified (linux, mac-arm, mac-x64, windows)
+ifndef PLATFORM
+    ifeq ($(OS),Windows_NT)
+        PLATFORM := windows
+    else
+        UNAME_S := $(shell uname -s)
+        ifeq ($(UNAME_S),Darwin)
+            UNAME_M := $(shell uname -m)
+            ifeq ($(UNAME_M),arm64)
+                PLATFORM := mac-arm
+            else
+                PLATFORM := mac-x64
+            endif
+        else
+            PLATFORM := linux
+        endif
+    endif
+endif
+
+# Platform-specific compiler, target, and linker settings
+ifeq ($(PLATFORM),linux)
+    DEFAULT_CC := gcc
+    TARGET     := cg
+    LDFLAGS    := -Wl,-rpath,'$$ORIGIN' -Llib/lib-linux
+    LDLIBS     := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
+else ifeq ($(PLATFORM),mac-arm)
+    DEFAULT_CC := clang
+    TARGET     := cg
+    LDFLAGS    := -Wl,-rpath,'$$ORIGIN' -Llib/lib-mac-arm
+    LDLIBS     := -lraylib -framework OpenGL -framework Cocoa -framework IOKit -framework CoreVideo -framework QuartzCore
+else ifeq ($(PLATFORM),mac-x64)
+    DEFAULT_CC := clang
+    TARGET     := cg
+    LDFLAGS    := -Wl,-rpath,'$$ORIGIN' -Llib/lib-mac-x64
+    LDLIBS     := -lraylib -framework OpenGL -framework Cocoa -framework IOKit -framework CoreVideo -framework QuartzCore
+else ifeq ($(PLATFORM),windows)
+    DEFAULT_CC := clang
+    TARGET     := cg.exe
+    LDFLAGS    := -Llib/lib-win -Wl,/NODEFAULTLIB:LIBCMT
+    LDLIBS     := -lraylib -lgdi32 -lmsvcrt -lwinmm -luser32 -lshell32
+else
+    $(error Unsupported PLATFORM '$(PLATFORM)'. Expected: linux, mac-arm, mac-x64, windows)
+endif
+
+ifeq ($(origin CC),default)
+    CC := $(DEFAULT_CC)
+endif
+
+# Common compiler flags
 STD         := -std=c99
 WARN        := -Wall -Wno-missing-braces -Wno-unused-function
 OPT         ?= -O2
@@ -7,12 +54,9 @@ CFLAGS      := $(STD) $(WARN) $(OPT)
 DBGFLAGS    ?= -ggdb3 -O0 -fno-omit-frame-pointer -fno-inline -DDEBUG
 
 INCLUDES    := -Ilib/include
-LDFLAGS     := -Wl,-rpath,'$$ORIGIN' -Llib/lib-linux
-LDLIBS      := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 TEST_LDLIBS := $(LDFLAGS) $(LDLIBS)
 
 # Project paths and files
-TARGET      := cg
 BUILD_DIR   := build
 TEST_DIR    := tests
 HEADERS     := $(wildcard *.h)

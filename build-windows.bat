@@ -1,37 +1,36 @@
 @echo off
+setlocal
 
-REM To compile for windows, I use clang-cl. msvc-cl (the standard visual studio compiler)
-REM does not support c99 correctly, mainly designated initalizers (that I like to use)
-REM so I prefer to use clang instead. To use clang with visual studio, open Visual Studio Installer
-REM and modify your installation by selecting: "Individual components" -> "C++ Clang Compiler for Windows"
-
-REM Check if the compiler exists in path and if not, set it up.
+REM Ensure Visual Studio environment is initialized if clang/link is not in PATH.
 REM Update "VC_PATH" to your Visual Studio installation
 REM or run the script through "x64 Native Tools Command Prompt for VS"
 REM set "VC_PATH=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC"
 
-where /q cl
+where /q clang
 if ERRORLEVEL 1 (
-  call "%VC_PATH%\Auxiliary\Build\vcvarsall.bat" x64
+    if defined VC_PATH (
+        call "%VC_PATH%\Auxiliary\Build\vcvarsall.bat" x64
+    )
 )
 
-REM Figure out all relevant paths
-set "SRC_ROOT=%~dp0%"
+set "MAKE_CMD=make"
+where /q make
+if ERRORLEVEL 1 (
+    where /q mingw32-make
+    if ERRORLEVEL 1 (
+        echo Error: GNU Make ^(make or mingw32-make^) is not installed or not in PATH.
+        echo Please install GNU Make ^(e.g., 'winget install GnuWin32.Make', MSYS2, or MinGW^) and try again.
+        exit /b 1
+    )
+    set "MAKE_CMD=mingw32-make"
+)
 
+set "SRC_ROOT=%~dp0"
 pushd "%SRC_ROOT%"
 
-echo Building CG Skeleton
-
-REM Build with a simple one line command
-REM /Zi adds debug info generation, /Od sets the optimization to none (replace with /O2 for optimized build)
-REM /I instructs the compiler to search #include files and libraries in the paths that follow, respectively
-REM /Fe specifies the output executable name
-REM /link specify linker flags and input library. /LIBPATH:path adds a path to search .lib files
-REM /NODEFAULTLIB removes libraries that otherwise would be linked by default
-clang-cl /nologo /Zi /Od /I"%SRC_ROOT%lib\include" ^
-    "%SRC_ROOT%\main.c" ^
-    /Fe"cg" ^
-    /link /LIBPATH:"%SRC_ROOT%lib\lib-win" /NODEFAULTLIB:LIBCMT ^
-    raylib.lib gdi32.lib msvcrt.lib winmm.lib user32.lib shell32.lib
+echo Building CG Skeleton (Windows)
+%MAKE_CMD% PLATFORM=windows %*
+set "EXIT_CODE=%ERRORLEVEL%"
 
 popd
+exit /b %EXIT_CODE%
