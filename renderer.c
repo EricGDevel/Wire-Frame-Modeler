@@ -91,6 +91,14 @@ RenderSettings MakeDefaultRenderSettings(void) {
     return settings;
 }
 
+static Vec2i V4toScreen(Vec4 v, const Renderer *r) {
+    Vec2 screen_v2f = {
+        ((float)r->settings->width / 2) * ((v.x / v.w) + 1),
+        ((float)r->settings->height / 2) * ((v.y / v.w) + 1),
+    };
+    return (Vec2i){(int)screen_v2f.x, (int)screen_v2f.y};
+}
+
 void RenderScene(Scene *scene, Renderer *renderer, double time) {
     // Note that 'TextFormat' uses global storage for the strings it returns, so don't save pointers
     // to those directly if you need to store them long-term, copy the result into a persistant buffer.
@@ -142,25 +150,25 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
             a4 = M4MulV4(projMat, a4);
             b4 = M4MulV4(projMat, b4);
             c4 = M4MulV4(projMat, c4);
-            Vec2 f_scr_a = {
-                ((float)renderer->settings->width / 2) * ((a4.x / a4.w) + 1),
-                ((float)renderer->settings->height / 2) * ((a4.y / a4.w) + 1),
-            };
-            Vec2 f_scr_b = {
-                ((float)renderer->settings->width / 2) * ((b4.x / b4.w) + 1),
-                ((float)renderer->settings->height / 2) * ((b4.y / b4.w) + 1),
-            };
-            Vec2 f_scr_c = {
-                ((float)renderer->settings->width / 2) * ((c4.x / c4.w) + 1),
-                ((float)renderer->settings->height / 2) * ((c4.y / c4.w) + 1),
-            };
-            Vec2i scr_a = (Vec2i){(int)f_scr_a.x, (int)f_scr_a.y};
-            Vec2i scr_b = (Vec2i){(int)f_scr_b.x, (int)f_scr_b.y};
-            Vec2i scr_c = (Vec2i){(int)f_scr_c.x, (int)f_scr_c.y};
-            // Draw wireframe lines
-            bresenham(renderer, scr_a, scr_b);
-            bresenham(renderer, scr_b, scr_c);
-            bresenham(renderer, scr_a, scr_c);
+
+            bool azWithinBounds = (a4.w > 0) && (-a4.w <= a4.z) && (a4.z <= a4.w);
+            bool bzWithinBounds = (b4.w > 0) && (-b4.w <= b4.z) && (b4.z <= b4.w);
+            bool czWithinBounds = (c4.w > 0) && (-c4.w <= c4.z) && (c4.z <= c4.w);
+
+            Vec2i scr_a = (azWithinBounds) ? V4toScreen(a4, renderer) : (Vec2i){0.0f, 0.0f};
+            Vec2i scr_b = (bzWithinBounds) ? V4toScreen(b4, renderer) : (Vec2i){0.0f, 0.0f};
+            Vec2i scr_c = (czWithinBounds) ? V4toScreen(c4, renderer) : (Vec2i){0.0f, 0.0f};
+
+            // Draw visable wireframe lines
+            if (azWithinBounds && bzWithinBounds) {
+                bresenham(renderer, scr_a, scr_b);
+            }
+            if (bzWithinBounds && czWithinBounds) {
+                bresenham(renderer, scr_b, scr_c);
+            }
+            if (czWithinBounds && azWithinBounds) {
+                bresenham(renderer, scr_a, scr_c);
+            }
         }
     }
     //bresenham(renderer, (Vec2i){-1, 759}, (Vec2i){1000,250});
