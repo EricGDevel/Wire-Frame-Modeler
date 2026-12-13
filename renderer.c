@@ -113,8 +113,8 @@ RenderSettings MakeDefaultRenderSettings(void) {
 
 static Vec2i V4toScreen(Vec4 v, const Renderer *r) {
     Vec2 screen_v2f = {
-        ((float)r->settings->width / 2) + 600 * v.x,
-        ((float)r->settings->height / 2) + 600 * v.y,
+        ((float)r->settings->width / 2) + 600 * (v.x / v.w),
+        ((float)r->settings->height / 2) + 600 * (v.y / v.w),
     };
     return (Vec2i){(int)screen_v2f.x, (int)screen_v2f.y};
 }
