@@ -17,10 +17,32 @@ typedef enum {
 typedef struct RenderSettings {
     int width, height;
 
+    // Colors
+    Vec4 backgroundColor;
+    Vec4 wireframeColor;
+    Vec4 activeModelColor;
+    Vec4 boundingBoxColor;
+    Vec4 vertexNormalColor;
+    Vec4 faceNormalColor;
+    Vec4 cameraWidgetColor;
+
+    // Display & overlay controls
     bool showDebugLayer;
-    Vec4 tint;
+    bool showCameras;
+    bool showWorldAxes;
+    bool showStats;
+    float normalLength;
+    bool scaleWithWindow;
+    float pixelsPerUnit;
+
+    // Problem pixel debug helper
     bool showProblem;
     int problemX, problemY;
+
+    // HW2-ready toggles
+    bool showWireframe;
+    bool backfaceCulling;
+    int ssaaFactor;
 
     RenderingMethod renderingMethod;
 } RenderSettings;
