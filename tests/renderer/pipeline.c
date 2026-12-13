@@ -1,0 +1,232 @@
+#include "../test_common.h"
+
+#include <stdlib.h>
+#include <raylib.h>
+
+#include "../../renderer.h"
+#include "../../scene.h"
+#include "../../primitives.h"
+
+// Internal renderer functions with external linkage in renderer.c
+void plotPixel(Renderer *renderer, const int x, const int y, const Vec4 color);
+void bresenham(Renderer *renderer, const Vec2i p1, const Vec2i p2, const Vec4 color);
+
+static Model MakeTestTriangle(float xOffset, float zOffset) {
+    char obj[256];
+    snprintf(obj, sizeof(obj),
+             "v %.2f -0.50 %.2f\n"
+             "v %.2f -0.50 %.2f\n"
+             "v %.2f  0.50 %.2f\n"
+             "f 1 2 3\n",
+             xOffset - 0.5f, zOffset, xOffset + 0.5f, zOffset, xOffset, zOffset);
+    return LoadModelFromStr(obj);
+}
+
+static int CountPixelsWithColor(const Renderer *renderer, Vec4 color) {
+    int count = 0;
+    int total = renderer->settings->width * renderer->settings->height;
+    for (int i = 0; i < total; ++i) {
+        if (Vec4Near(renderer->pixels[i], color)) {
+            count++;
+        }
+    }
+    return count;
+}
+
+static int MeasureColorWidthSpan(const Renderer *renderer, Vec4 color) {
+    int w = renderer->settings->width;
+    int h = renderer->settings->height;
+    int minX = w;
+    int maxX = -1;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            if (Vec4Near(renderer->pixels[y * w + x], color)) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+            }
+        }
+    }
+    return (maxX >= minX) ? (maxX - minX) : 0;
+}
+
+static Renderer MakeTestRenderer(RenderSettings *settings, int width, int height) {
+    *settings = MakeDefaultRenderSettings();
+    settings->width = width;
+    settings->height = height;
+    settings->showStats = false;   // Avoid Raylib DrawText without an initialized window
+    settings->showProblem = false; // Avoid Raylib DrawCircleLines without an initialized window
+
+    Renderer renderer = {};
+    renderer.settings = settings;
+    renderer.pixels = (Vec4 *)calloc((size_t)(width * height), sizeof(Vec4));
+    return renderer;
+}
+
+static void TestPlotPixelAndBresenhamColor(void) {
+    RenderSettings settings;
+    Renderer renderer = MakeTestRenderer(&settings, 32, 32);
+
+    Vec4 bg = (Vec4){0.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 red = (Vec4){1.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 green = (Vec4){0.0f, 1.0f, 0.0f, 1.0f};
+
+    for (int i = 0; i < 32 * 32; ++i) {
+        renderer.pixels[i] = bg;
+    }
+
+    // Valid plotPixel writes exact color
+    plotPixel(&renderer, 5, 7, red);
+    EXPECT_VEC4("plotPixel writes exact color at (5,7)", renderer.pixels[7 * 32 + 5], red);
+    EXPECT_VEC4("plotPixel leaves neighbor (6,7) untouched", renderer.pixels[7 * 32 + 6], bg);
+
+    // Out-of-bounds plotPixel is safely ignored
+    plotPixel(&renderer, -1, 0, red);
+    plotPixel(&renderer, 0, -1, red);
+    plotPixel(&renderer, 32, 5, red);
+    plotPixel(&renderer, 5, 32, red);
+    EXPECT_INT("plotPixel out-of-bounds does not write extra pixels", CountPixelsWithColor(&renderer, red), 1);
+
+    // Bresenham low-slope (horizontal) and high-slope (vertical) use passed color
+    bresenham(&renderer, (Vec2i){2, 10}, (Vec2i){12, 10}, green);
+    EXPECT_VEC4("bresenham low-slope draws start pixel", renderer.pixels[10 * 32 + 2], green);
+    EXPECT_VEC4("bresenham low-slope draws mid pixel", renderer.pixels[10 * 32 + 7], green);
+    EXPECT_VEC4("bresenham low-slope leaves adjacent row untouched", renderer.pixels[11 * 32 + 7], bg);
+
+    bresenham(&renderer, (Vec2i){20, 4}, (Vec2i){20, 14}, red);
+    EXPECT_VEC4("bresenham high-slope draws start pixel", renderer.pixels[4 * 32 + 20], red);
+    EXPECT_VEC4("bresenham high-slope draws mid pixel", renderer.pixels[9 * 32 + 20], red);
+    EXPECT_VEC4("bresenham high-slope leaves adjacent col untouched", renderer.pixels[9 * 32 + 21], bg);
+
+    free(renderer.pixels);
+}
+
+static void TestBackgroundAndWireframeColors(void) {
+    RenderSettings settings;
+    Renderer renderer = MakeTestRenderer(&settings, 100, 100);
+    settings.backgroundColor = (Vec4){0.05f, 0.05f, 0.05f, 1.0f};
+    settings.wireframeColor = (Vec4){0.0f, 0.0f, 1.0f, 1.0f};
+    settings.activeModelColor = (Vec4){0.0f, 1.0f, 0.0f, 1.0f};
+
+    Scene scene = {};
+    AddCamera(&scene, MakeDefaultCamera());
+    AddModel(&scene, MakeTestTriangle(-1.0f, 0.0f));
+    AddModel(&scene, MakeTestTriangle(1.0f, 0.0f));
+    scene.activeModelIndex = 0;
+
+    // Active model uses activeModelColor, non-active uses wireframeColor
+    RenderScene(&scene, &renderer, 0.0);
+    int activePixels = CountPixelsWithColor(&renderer, settings.activeModelColor);
+    int inactivePixels = CountPixelsWithColor(&renderer, settings.wireframeColor);
+    int bgPixels = CountPixelsWithColor(&renderer, settings.backgroundColor);
+    EXPECT_TRUE("RenderScene draws active model with activeModelColor", activePixels > 0);
+    EXPECT_TRUE("RenderScene draws non-active model with wireframeColor", inactivePixels > 0);
+    EXPECT_INT("All pixels accounted for (bg + active + inactive == width*height)",
+               bgPixels + activePixels + inactivePixels, 100 * 100);
+
+    // Turning off showWireframe leaves only backgroundColor
+    settings.showWireframe = false;
+    RenderScene(&scene, &renderer, 0.0);
+    EXPECT_INT("showWireframe=false draws 0 active pixels", CountPixelsWithColor(&renderer, settings.activeModelColor), 0);
+    EXPECT_INT("showWireframe=false draws 0 wireframe pixels", CountPixelsWithColor(&renderer, settings.wireframeColor), 0);
+    EXPECT_INT("showWireframe=false fills entire buffer with backgroundColor",
+               CountPixelsWithColor(&renderer, settings.backgroundColor), 100 * 100);
+
+    // Hiding active model suppresses only that model
+    settings.showWireframe = true;
+    scene.models[0].hidden = true;
+    RenderScene(&scene, &renderer, 0.0);
+    EXPECT_INT("hidden active model draws 0 activeModelColor pixels",
+               CountPixelsWithColor(&renderer, settings.activeModelColor), 0);
+    EXPECT_TRUE("visible non-active model still draws wireframeColor pixels",
+                CountPixelsWithColor(&renderer, settings.wireframeColor) > 0);
+
+    RemoveModel(&scene, 1);
+    RemoveModel(&scene, 0);
+    arrfree(scene.models);
+    arrfree(scene.cameras);
+    free(renderer.pixels);
+}
+
+static void TestPerspectiveDepthForeshortening(void) {
+    RenderSettings settings;
+    Renderer renderer = MakeTestRenderer(&settings, 200, 200);
+
+    Scene scene = {};
+    AddCamera(&scene, MakeDefaultCamera());
+    AddModel(&scene, MakeTestTriangle(0.0f, 0.0f));
+    scene.activeModelIndex = 0;
+
+    // Camera closer (z = 2.0) vs farther (z = 6.0)
+    scene.cameras[0].Position = (Vec3){0.0f, 0.0f, 2.0f};
+    RenderScene(&scene, &renderer, 0.0);
+    int nearSpan = MeasureColorWidthSpan(&renderer, settings.activeModelColor);
+
+    scene.cameras[0].Position = (Vec3){0.0f, 0.0f, 6.0f};
+    RenderScene(&scene, &renderer, 0.0);
+    int farSpan = MeasureColorWidthSpan(&renderer, settings.activeModelColor);
+
+    EXPECT_TRUE("Perspective: triangle visible at z=2", nearSpan > 0);
+    EXPECT_TRUE("Perspective: triangle visible at z=6", farSpan > 0);
+    EXPECT_TRUE("Perspective: closer camera produces wider projected triangle than farther camera",
+                nearSpan > farSpan);
+
+    RemoveModel(&scene, 0);
+    arrfree(scene.models);
+    arrfree(scene.cameras);
+    free(renderer.pixels);
+}
+
+static void TestFrustumZCulling(void) {
+    RenderSettings settings;
+    Renderer renderer = MakeTestRenderer(&settings, 120, 120);
+
+    Scene scene = {};
+    AddCamera(&scene, MakeDefaultCamera()); // Position (0,0,3), target (0,0,0), zNear=0.1, zFar=100
+    AddModel(&scene, MakeTestTriangle(0.0f, 0.0f));
+    scene.activeModelIndex = 0;
+
+    // Inside frustum (distance 3 in [0.1, 100])
+    RenderScene(&scene, &renderer, 0.0);
+    EXPECT_TRUE("Frustum culling: triangle inside [zNear, zFar] is drawn",
+                CountPixelsWithColor(&renderer, settings.activeModelColor) > 0);
+
+    // Closer than zNear (distance 3 < zNear 5.0)
+    scene.cameras[0].zNear = 5.0f;
+    scene.cameras[0].zFar = 100.0f;
+    RenderScene(&scene, &renderer, 0.0);
+    EXPECT_INT("Frustum culling: triangle closer than zNear is culled",
+               CountPixelsWithColor(&renderer, settings.activeModelColor), 0);
+
+    // Farther than zFar (distance 3 > zFar 2.0)
+    scene.cameras[0].zNear = 0.1f;
+    scene.cameras[0].zFar = 2.0f;
+    RenderScene(&scene, &renderer, 0.0);
+    EXPECT_INT("Frustum culling: triangle farther than zFar is culled",
+               CountPixelsWithColor(&renderer, settings.activeModelColor), 0);
+
+    // Behind camera (model at z=5 while camera is at z=3 looking toward -Z -> w < 0)
+    scene.cameras[0].zNear = 0.1f;
+    scene.cameras[0].zFar = 100.0f;
+    scene.models[0].position = (Vec3){0.0f, 0.0f, 5.0f};
+    scene.models[0].modelTransform = CalcModelTransform(&scene.models[0]);
+    RenderScene(&scene, &renderer, 0.0);
+    EXPECT_INT("Frustum culling: triangle behind camera (w < 0) is culled",
+               CountPixelsWithColor(&renderer, settings.activeModelColor), 0);
+
+    RemoveModel(&scene, 0);
+    arrfree(scene.models);
+    arrfree(scene.cameras);
+    free(renderer.pixels);
+}
+
+int main(void) {
+    SetTraceLogLevel(LOG_ERROR);
+    PrintSuiteHeader("Running Renderer, Color & Frustum Culling Unit Tests");
+
+    TestPlotPixelAndBresenhamColor();
+    TestBackgroundAndWireframeColors();
+    TestPerspectiveDepthForeshortening();
+    TestFrustumZCulling();
+
+    return TestSummary();
+}

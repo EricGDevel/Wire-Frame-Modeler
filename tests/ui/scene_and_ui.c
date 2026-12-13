@@ -121,6 +121,11 @@ static void TestFocusCameraAndTransformDelta(void) {
     cam.rotation = (Vec3){0.0f, PI_F / 2.0f, 0.0f};
     Vec3 rotated = TransformDeltaByCamera((Vec3){1.0f, 0.0f, 0.0f}, &cam, true);
     EXPECT_FLOAT("TransformDeltaByCamera preserves vector length", V3Length(rotated), 1.0f);
+
+    // Camera-relative forward (-Z) when yawed +90 deg around Y points along -X
+    Vec3 forwardYawed = TransformDeltaByCamera((Vec3){0.0f, 0.0f, -1.0f}, &cam, true);
+    EXPECT_VEC3("TransformDeltaByCamera forward (-Z) yawed +90 deg points along -X",
+                forwardYawed, ((Vec3){-1.0f, 0.0f, 0.0f}));
 }
 
 int main(void) {
