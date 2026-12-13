@@ -64,7 +64,7 @@ Mat4 getCameraTransform(Camera *cam, Renderer *renderer, Mat4 modelTransform) {
     if (cam->pType == PTOrthographic) {
         p = M4Orthographic(cam->left, cam->right, cam->bottom, cam->top, cam->zNear, cam->zFar);
     } else if (cam->pType == PTPerspective) {
-        p = M4Perspective(cam->fov, (float)renderer->settings->width / renderer->settings->height, cam->zNear,
+        p = M4Perspective(cam->fov, 1, cam->zNear,
                           cam->zFar);
     }
     return M4MulM4(p, M4MulM4(lookAtMat, modelTransform));
@@ -93,8 +93,8 @@ RenderSettings MakeDefaultRenderSettings(void) {
 
 static Vec2i V4toScreen(Vec4 v, const Renderer *r) {
     Vec2 screen_v2f = {
-        ((float)r->settings->width / 2) * ((v.x / v.w) + 1),
-        ((float)r->settings->height / 2) * ((v.y / v.w) + 1),
+        ((float)r->settings->width / 2) + 600 * v.x,
+        ((float)r->settings->height / 2) + 600 * v.y,
     };
     return (Vec2i){(int)screen_v2f.x, (int)screen_v2f.y};
 }
