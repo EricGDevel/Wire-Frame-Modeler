@@ -19,6 +19,7 @@ typedef union {
 
 typedef struct Material {
     Vec3 ambientColor, emissiveColor, diffuseColor, specularColor;
+    float shininess;
 } Material;
 
 typedef struct Model {
@@ -56,6 +57,8 @@ typedef struct Model {
     unsigned int gpuNormalBufferId;
 
     unsigned int gpuVertexArrayId;
+    // Material data
+    Material material;
 } Model;
 
 
