@@ -21,6 +21,17 @@ Camera MakeDefaultCamera(void) {
     return cam;
 }
 
+LightSource MakeDefaultLight(LightType type) {
+    LightSource light = {};
+    light.type = type;
+    light.position = (Vec3){2.0f, 3.0f, 3.0f};
+    light.direction = (Vec3){0.0f, -1.0f, -1.0f};
+    light.color = (Vec4){1.0f, 1.0f, 1.0f, 1.0f};
+    light.intensity = (type == LIGHT_AMBIENT) ? 0.2f : 1.0f;
+    light.enabled = true;
+    return light;
+}
+
 void AddModel(Scene *scene, Model model) { arrput(scene->models, model); }
 
 void RemoveModel(Scene *scene, int modelIndex) {
@@ -35,5 +46,13 @@ void AddCamera(Scene *scene, Camera camera) { arrput(scene->cameras, camera); }
 void RemoveCamera(Scene *scene, int cameraIndex) {
     if (arrlen(scene->cameras) > 1 && cameraIndex >= 0 && cameraIndex < arrlen(scene->cameras)) {
         arrdel(scene->cameras, cameraIndex);
+    }
+}
+
+void AddLight(Scene *scene, LightSource light) { arrput(scene->lights, light); }
+
+void RemoveLight(Scene *scene, int lightIndex) {
+    if (lightIndex >= 0 && lightIndex < arrlen(scene->lights)) {
+        arrdel(scene->lights, lightIndex);
     }
 }
