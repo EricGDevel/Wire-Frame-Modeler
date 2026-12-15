@@ -214,22 +214,24 @@ void DrawModels(Scene *scene, Renderer *renderer) {
 void RenderScene(Scene *scene, Renderer *renderer, double time) {
     const RenderSettings *settings = renderer->settings;
 
-    if (settings->showStats) {
+    if (settings->showDebugLayer && settings->showStats) {
         DrawText(TextFormat("FPS: %d | Models: %d", GetFPS(), (int)arrlen(scene->models)), 420, 12, 12, WHITE);
     }
 
     // Set background color before drawing model wireframes
     for (int y = 0; y < settings->height; ++y) {
         for (int x = 0; x < settings->width; ++x) {
-            Vec4 *pixel = &renderer->pixels[y * settings->width + x];
-            if (settings->showProblem && (x == settings->problemX && y == settings->problemY)) {
-                *pixel = (Vec4){0};
-                // An example of drawing a circle and some text with raylib over your scene
-                DrawCircleLines(x, y, 2, RED);
-                DrawText("^problem", x, y + 2, 8, RED);
-            } else {
-                *pixel = settings->backgroundColor;
-            }
+            renderer->pixels[y * settings->width + x] = settings->backgroundColor;
+        }
+    }
+
+    if (settings->showProblem && 0 <= settings->problemX && settings->problemX < settings->width &&
+        0 <= settings->problemY && settings->problemY < settings->height) {
+        renderer->pixels[settings->problemY * settings->width + settings->problemX] = (Vec4){0};
+        if (settings->showDebugLayer) {
+            // An example of drawing a circle and some text with raylib over your scene
+            DrawCircleLines(settings->problemX, settings->problemY, 2, RED);
+            DrawText("^problem", settings->problemX, settings->problemY + 2, 8, RED);
         }
     }
 
