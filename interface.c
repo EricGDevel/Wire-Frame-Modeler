@@ -766,25 +766,6 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
                  !V3Eq(prevModScale, activeModel->scale))) {
                 activeModel->modelTransform = CalcModelTransform(activeModel);
             }
-            { // Display overlays row (Bounding Box, Vertex Normals, Face Normals)
-                float left = uiLeft + margin;
-                const char *label = "overlays: ";
-                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                GuiDrawText(label, rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += rect.width + 2;
-
-                Rectangle bboxRect = (Rectangle){left, uiTop + 1, 14, 14};
-                GuiCheckBox(bboxRect, "BBox", &activeModel->showBoundingBox);
-                left += 60;
-
-                Rectangle vNormRect = (Rectangle){left, uiTop + 1, 14, 14};
-                GuiCheckBox(vNormRect, "V-Norm", &activeModel->showVertexNormals);
-                left += 72;
-
-                Rectangle fNormRect = (Rectangle){left, uiTop + 1, 14, 14};
-                GuiCheckBox(fNormRect, "F-Norm", &activeModel->showFaceNormals);
-                uiTop += rowHeight;
-            }
 
             if (activeModel == &dummyModel) {
                 Rectangle rect =
@@ -1201,9 +1182,68 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
     }
 
     // ========================================================================
+    // OVERLAYS
+    // ========================================================================
+    static bool showOverlays = true;
+    {
+        Rectangle rect = (Rectangle){uiLeft - margin / 2, uiTop + margin / 2, margin, margin};
+        GuiCheckBox(rect, NULL, &showOverlays);
+
+        GuiLine((Rectangle){uiLeft + margin, uiTop + margin, uiWidth - margin * 2, 0}, "Overlays");
+        uiTop += 2 * margin;
+    }
+
+    if (showOverlays) {
+        float rowHeight = 18;
+        { // Scene overlays row
+            float left = uiLeft + margin;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Cameras", &settings->showCameras);
+            left += 82;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Axes", &settings->showWorldAxes);
+            left += 62;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Stats", &settings->showStats);
+            left += 66;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Wireframe", &settings->showWireframe);
+            uiTop += rowHeight;
+        }
+        { // Active model overlays row
+            Model dummyModel = {};
+            Model *activeModel = &dummyModel;
+            bool lock = false;
+            if (arrlen(scene->models) > 0 && scene->activeModelIndex >= 0 &&
+                scene->activeModelIndex < arrlen(scene->models)) {
+                activeModel = &scene->models[scene->activeModelIndex];
+            } else {
+                lock = !GuiIsLocked();
+            }
+            if (lock) {
+                GuiLock();
+            }
+
+            float left = uiLeft + margin;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "BBox", &activeModel->showBoundingBox);
+            left += 60;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "V-Norm", &activeModel->showVertexNormals);
+            left += 72;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "F-Norm", &activeModel->showFaceNormals);
+            left += 74;
+
+            if (lock) {
+                GuiUnlock();
+            }
+
+            Rectangle labelRect = (Rectangle){left, uiTop, 56, 16};
+            GuiDrawText("normLen: ", labelRect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+            left += labelRect.width + 2;
+            BOX_FLOAT_CLAMP0(&settings->normalLength, &left, uiTop, "Drawn normal vector length");
+            uiTop += rowHeight + margin / 2;
+        }
+    }
+
+    // ========================================================================
     // RENDER SETTINGS
     // ========================================================================
-    static bool showRenderSettings = false;
+    static bool showRenderSettings = true;
     {
         Rectangle rect = (Rectangle){uiLeft - margin / 2, uiTop + margin / 2, margin, margin};
         GuiCheckBox(rect, NULL, &showRenderSettings);
@@ -1246,27 +1286,10 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
             }
             uiTop += iconButtonSize + 4;
         }
-        { // Overlay toggles row
+        { // Viewport row
             float left = uiLeft + margin;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Cameras", &settings->showCameras);
-            left += 82;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Axes", &settings->showWorldAxes);
-            left += 62;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Stats", &settings->showStats);
-            left += 66;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Wireframe", &settings->showWireframe);
-            uiTop += rowHeight;
-        }
-        { // Viewport & normals row
-            float left = uiLeft + margin;
-            Rectangle labelRect = (Rectangle){left, uiTop, 64, 16};
-            GuiDrawText("normLen: ", labelRect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-            left += labelRect.width + 2;
-            BOX_FLOAT_CLAMP0(&settings->normalLength, &left, uiTop, "Drawn normal vector length");
-
-            left += 6;
             GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Scale Win", &settings->scaleWithWindow);
-            left += 88;
+            left += 96;
             Rectangle ppuLabel = (Rectangle){left, uiTop, 52, 16};
             GuiDrawText("px/unit: ", ppuLabel, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
             left += ppuLabel.width + 2;

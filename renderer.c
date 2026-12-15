@@ -4,6 +4,10 @@
 
 #include "stb_ds.h" // For dynamic arrays
 
+#define CAMPLUS_FORWARD_LEN 0.6f
+#define CAMPLUS_UP_LEN      0.3f
+#define CAMPLUS_RIGHT_LEN   0.3f
+
 void plotPixel(Renderer *renderer, const int x, const int y, const Vec4 color) {
     if (0 <= x && x < renderer->settings->width && 0 <= y && y < renderer->settings->height) {
         renderer->pixels[y * renderer->settings->width + x] = color;
@@ -58,7 +62,7 @@ void bresenhamLowSlope(Renderer *renderer, const Vec2i p1, const Vec2i p2, const
     }
 }
 
-Mat4 getCameraTransform(Camera *cam, Renderer *renderer, Mat4 modelTransform) {
+Mat4 getCameraTransform(const Camera *cam, Renderer *renderer, Mat4 modelTransform) {
     Mat4 lookAtMat = M4LookAt(cam->Position, cam->target, cam->up);
     Mat4 p = M4DiagS(1);
     if (cam->pType == PTOrthographic) {
@@ -113,34 +117,59 @@ RenderSettings MakeDefaultRenderSettings(void) {
 
 static Vec2i V4toScreen(Vec4 v, const Renderer *r) {
     Vec2 screen_v2f = {
-        ((float)r->settings->width / 2) + 600 * v.x,
-        ((float)r->settings->height / 2) + 600 * v.y,
+        ((float)r->settings->width / 2) + 600 * (v.x / v.w),
+        ((float)r->settings->height / 2) + 600 * (v.y / v.w),
     };
     return (Vec2i){(int)screen_v2f.x, (int)screen_v2f.y};
 }
 
-void RenderScene(Scene *scene, Renderer *renderer, double time) {
-    RenderSettings *settings = renderer->settings;
+static bool IsClipPointVisible(Vec4 v) { return (v.w > 0) && (-v.w <= v.z) && (v.z <= v.w); }
 
-    if (settings->showStats) {
-        DrawText(TextFormat("FPS: %d | Models: %d", GetFPS(), (int)arrlen(scene->models)), 420, 12, 12, WHITE);
+static void DrawClipLine(Renderer *renderer, Vec4 p1, Vec4 p2, Vec4 color) {
+    if (IsClipPointVisible(p1) && IsClipPointVisible(p2)) {
+        bresenham(renderer, V4toScreen(p1, renderer), V4toScreen(p2, renderer), color);
     }
+}
 
-    // Set background color before drawing model wireframes
-    for (int y = 0; y < settings->height; ++y) {
-        for (int x = 0; x < settings->width; ++x) {
-            Vec4 *pixel = &renderer->pixels[y * settings->width + x];
-            if (settings->showProblem && (x == settings->problemX && y == settings->problemY)) {
-                *pixel = (Vec4){0};
-                // An example of drawing a circle and some text with raylib over your scene
-                DrawCircleLines(x, y, 2, RED);
-                DrawText("^problem", x, y + 2, 8, RED);
-            } else {
-                *pixel = settings->backgroundColor;
-            }
+static void Draw3DLine(Renderer *renderer, Mat4 projMat, Vec3 p1, Vec3 p2, Vec4 color) {
+    Vec4 p1Clip = M4MulV4(projMat, V3toV4(p1));
+    Vec4 p2Clip = M4MulV4(projMat, V3toV4(p2));
+    DrawClipLine(renderer, p1Clip, p2Clip, color);
+}
+
+
+static void DrawCentredLine(Renderer *renderer, Mat4 projMat, Vec3 centre, Vec3 direction, float len, Vec4 color) {
+    Vec3 half = V3MulS(V3Normalize(direction), len / 2);
+    Vec3 p0 = V3Add(centre, half), p1 = V3Sub(centre, half);
+    Draw3DLine(renderer, projMat, p0, p1, color);
+}
+
+
+void DrawCameraPositions(Scene *scene, Renderer *renderer) {
+    const Camera *activeCamera = &scene->cameras[scene->activeCameraIndex];
+    Mat4 worldToClip = getCameraTransform(activeCamera, renderer, M4DiagS(1));
+    for (int i = 0; i < arrlen(scene->cameras); i++) {
+        if (i == scene->activeCameraIndex) {
+            continue;
         }
-    }
 
+        const Vec3 *cameraPos = &scene->cameras[i].Position;
+
+        // Create Asymmetric plus so orientation and target can be determined at a glance
+        // TODO
+        Vec3 cameraUp = scene->cameras[i].up;
+        Vec3 cameraForward = V3Sub(scene->cameras[i].target, *cameraPos);
+        Vec3 cameraRight = V3Cross(cameraForward, cameraUp);
+
+        DrawCentredLine(renderer, worldToClip, *cameraPos, cameraUp, CAMPLUS_UP_LEN, renderer->settings->cameraWidgetColor);
+        DrawCentredLine(renderer, worldToClip, *cameraPos, cameraForward, CAMPLUS_FORWARD_LEN, renderer->settings->cameraWidgetColor);
+        DrawCentredLine(renderer, worldToClip, *cameraPos, cameraRight, CAMPLUS_RIGHT_LEN, renderer->settings->cameraWidgetColor);
+    }
+}
+
+
+void DrawModels(Scene *scene, Renderer *renderer) {
+    const RenderSettings *settings = renderer->settings;
     int modelLength = arrlen(scene->models);
     for (int modelIndex = 0; modelIndex < modelLength; modelIndex++) {
         Model *m = &scene->models[modelIndex];
@@ -164,30 +193,44 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
 
             // Indexes start from 1 according to obj spec
             Vec3 a = m->vertices[aIndex - 1], b = m->vertices[bIndex - 1], c = m->vertices[cIndex - 1];
-            Vec4 a4 = V3toV4(a), b4 = V3toV4(b), c4 = V3toV4(c);
-            a4 = M4MulV4(projMat, a4);
-            b4 = M4MulV4(projMat, b4);
-            c4 = M4MulV4(projMat, c4);
+            Vec4 a4 = M4MulV4(projMat, V3toV4(a));
+            Vec4 b4 = M4MulV4(projMat, V3toV4(b));
+            Vec4 c4 = M4MulV4(projMat, V3toV4(c));
 
-            bool azWithinBounds = (a4.w > 0) && (-a4.w <= a4.z) && (a4.z <= a4.w);
-            bool bzWithinBounds = (b4.w > 0) && (-b4.w <= b4.z) && (b4.z <= b4.w);
-            bool czWithinBounds = (c4.w > 0) && (-c4.w <= c4.z) && (c4.z <= c4.w);
+            // Draw visible wireframe lines
+            DrawClipLine(renderer, a4, b4, edgeColor);
+            DrawClipLine(renderer, b4, c4, edgeColor);
+            DrawClipLine(renderer, a4, c4, edgeColor);
+        }
+    }
+}
 
-            Vec2i scr_a = (azWithinBounds) ? V4toScreen(a4, renderer) : (Vec2i){0.0f, 0.0f};
-            Vec2i scr_b = (bzWithinBounds) ? V4toScreen(b4, renderer) : (Vec2i){0.0f, 0.0f};
-            Vec2i scr_c = (czWithinBounds) ? V4toScreen(c4, renderer) : (Vec2i){0.0f, 0.0f};
+void RenderScene(Scene *scene, Renderer *renderer, double time) {
+    const RenderSettings *settings = renderer->settings;
 
-            // Draw visable wireframe lines
-            if (azWithinBounds && bzWithinBounds) {
-                bresenham(renderer, scr_a, scr_b, edgeColor);
-            }
-            if (bzWithinBounds && czWithinBounds) {
-                bresenham(renderer, scr_b, scr_c, edgeColor);
-            }
-            if (czWithinBounds && azWithinBounds) {
-                bresenham(renderer, scr_a, scr_c, edgeColor);
+    if (settings->showStats) {
+        DrawText(TextFormat("FPS: %d | Models: %d", GetFPS(), (int)arrlen(scene->models)), 420, 12, 12, WHITE);
+    }
+
+    // Set background color before drawing model wireframes
+    for (int y = 0; y < settings->height; ++y) {
+        for (int x = 0; x < settings->width; ++x) {
+            Vec4 *pixel = &renderer->pixels[y * settings->width + x];
+            if (settings->showProblem && (x == settings->problemX && y == settings->problemY)) {
+                *pixel = (Vec4){0};
+                // An example of drawing a circle and some text with raylib over your scene
+                DrawCircleLines(x, y, 2, RED);
+                DrawText("^problem", x, y + 2, 8, RED);
+            } else {
+                *pixel = settings->backgroundColor;
             }
         }
+    }
+
+    DrawModels(scene, renderer);
+
+    if (settings->showCameras) {
+        DrawCameraPositions(scene, renderer);
     }
     //bresenham(renderer, (Vec2i){-1, 759}, (Vec2i){1000,250});
 }
