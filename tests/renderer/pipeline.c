@@ -102,7 +102,8 @@ static void TestPlotPixelAndBresenhamColor(void) {
 
 static void TestBackgroundAndWireframeColors(void) {
     RenderSettings settings;
-    Renderer renderer = MakeTestRenderer(&settings, 100, 100);
+    const int W = 600, H = 600;
+    Renderer renderer = MakeTestRenderer(&settings, W, H);
     settings.backgroundColor = (Vec4){0.05f, 0.05f, 0.05f, 1.0f};
     settings.wireframeColor = (Vec4){0.0f, 0.0f, 1.0f, 1.0f};
     settings.activeModelColor = (Vec4){0.0f, 1.0f, 0.0f, 1.0f};
@@ -121,7 +122,7 @@ static void TestBackgroundAndWireframeColors(void) {
     EXPECT_TRUE("RenderScene draws active model with activeModelColor", activePixels > 0);
     EXPECT_TRUE("RenderScene draws non-active model with wireframeColor", inactivePixels > 0);
     EXPECT_INT("All pixels accounted for (bg + active + inactive == width*height)",
-               bgPixels + activePixels + inactivePixels, 100 * 100);
+               bgPixels + activePixels + inactivePixels, W * H);
 
     // Turning off showWireframe leaves only backgroundColor
     settings.showWireframe = false;
@@ -129,7 +130,7 @@ static void TestBackgroundAndWireframeColors(void) {
     EXPECT_INT("showWireframe=false draws 0 active pixels", CountPixelsWithColor(&renderer, settings.activeModelColor), 0);
     EXPECT_INT("showWireframe=false draws 0 wireframe pixels", CountPixelsWithColor(&renderer, settings.wireframeColor), 0);
     EXPECT_INT("showWireframe=false fills entire buffer with backgroundColor",
-               CountPixelsWithColor(&renderer, settings.backgroundColor), 100 * 100);
+               CountPixelsWithColor(&renderer, settings.backgroundColor), W * H);
 
     // Hiding active model suppresses only that model
     settings.showWireframe = true;
