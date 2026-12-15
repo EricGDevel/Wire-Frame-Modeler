@@ -17,6 +17,9 @@ typedef union {
     FaceElement elements[3];
 } TriangleFace;
 
+typedef struct Material {
+    Vec3 ambientColor, emissiveColor, diffuseColor, specularColor;
+} Material;
 
 typedef struct Model {
     // Model geometry data
