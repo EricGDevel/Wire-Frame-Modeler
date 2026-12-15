@@ -176,14 +176,17 @@ void DrawCameraPositions(Scene *scene, Renderer *renderer) {
 
 void DrawModels(Scene *scene, Renderer *renderer) {
     const RenderSettings *settings = renderer->settings;
+    if (!settings->showWireframe) {
+        return;
+    }
     int modelLength = arrlen(scene->models);
     for (int modelIndex = 0; modelIndex < modelLength; modelIndex++) {
         Model *m = &scene->models[modelIndex];
-        Mat4 projMat = getCameraTransform(&scene->cameras[scene->activeCameraIndex], renderer,
-                                          scene->models[modelIndex].modelTransform);
-        if (scene->models[modelIndex].hidden || !settings->showWireframe) {
+        if (m->hidden) {
             continue;
         }
+        Mat4 projMat = getCameraTransform(&scene->cameras[scene->activeCameraIndex], renderer,
+                                          scene->models[modelIndex].modelTransform);
         Vec4 edgeColor = (modelIndex == scene->activeModelIndex) ? settings->activeModelColor : settings->wireframeColor;
         for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
             TriangleFace *f = &m->faces[faceIndex];
