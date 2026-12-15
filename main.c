@@ -93,15 +93,16 @@ int main() {
         switch (renderSettings.renderingMethod) {
             case RENDERING_METHOD_SOFTWARE: {
                 // debugTexture allows you to call raylib's drawing functions inside your renderer
-                // for debug purposes. If you don't use it the renderTexture will be drawn on top
-                // and hide the result of those calls.
-                BeginTextureMode(debugTexture);
-                { // Update the pixel buffer
+                // for debug purposes. Only bind/clear it when the debug layer is enabled.
+                if (renderSettings.showDebugLayer) {
+                    BeginTextureMode(debugTexture);
                     ClearBackground(BLANK); // Clear the debugTexture
                     RenderScene(&scene, &renderer, GetFrameTime()); // <-- Here's where you shine!
-                    UpdateTexture(renderTexture, renderer.pixels);
+                    EndTextureMode();
+                } else {
+                    RenderScene(&scene, &renderer, GetFrameTime());
                 }
-                EndTextureMode();
+                UpdateTexture(renderTexture, renderer.pixels);
             } break;
             case RENDERING_METHOD_OPENGL: {
                 RenderGLScene(&scene, &rendererGL, GetFrameTime()); // <-- Here's where you shine! (in HW3)

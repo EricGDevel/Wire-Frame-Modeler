@@ -62,16 +62,22 @@ void bresenhamLowSlope(Renderer *renderer, const Vec2i p1, const Vec2i p2, const
     }
 }
 
-Mat4 getCameraTransform(const Camera *cam, Renderer *renderer, Mat4 modelTransform) {
+Mat4 getCameraViewProj(const Camera *cam, const Renderer *renderer) {
+    (void)renderer;
     Mat4 lookAtMat = M4LookAt(cam->Position, cam->target, cam->up);
     Mat4 p = M4DiagS(1);
     if (cam->pType == PTOrthographic) {
         p = M4Orthographic(cam->left, cam->right, cam->bottom, cam->top, cam->zNear, cam->zFar);
     } else if (cam->pType == PTPerspective) {
-        p = M4Perspective(cam->fov, 1, cam->zNear,
-                          cam->zFar);
+        p = M4Perspective(cam->fov, 1, cam->zNear, cam->zFar);
     }
-    return M4MulM4(p, M4MulM4(lookAtMat, modelTransform));
+    return M4MulM4(p, lookAtMat);
+}
+
+Mat4 getModelTransform(Mat4 viewProj, const Model *model) { return M4MulM4(viewProj, model->modelTransform); }
+
+Mat4 getCameraTransform(const Camera *cam, Renderer *renderer, Mat4 modelTransform) {
+    return M4MulM4(getCameraViewProj(cam, renderer), modelTransform);
 }
 
 void bresenham(Renderer *renderer, const Vec2i p1, const Vec2i p2, const Vec4 color) {
@@ -152,8 +158,7 @@ static void DrawCentredLine(Renderer *renderer, Mat4 projMat, Vec3 centre, Vec3 
 
 
 void DrawCameraPositions(Scene *scene, Renderer *renderer) {
-    const Camera *activeCamera = &scene->cameras[scene->activeCameraIndex];
-    Mat4 worldToClip = getCameraTransform(activeCamera, renderer, M4DiagS(1));
+    Mat4 worldToClip = renderer->viewProj;
     for (int i = 0; i < arrlen(scene->cameras); i++) {
         if (i == scene->activeCameraIndex) {
             continue;
@@ -176,14 +181,16 @@ void DrawCameraPositions(Scene *scene, Renderer *renderer) {
 
 void DrawModels(Scene *scene, Renderer *renderer) {
     const RenderSettings *settings = renderer->settings;
+    if (!settings->showWireframe) {
+        return;
+    }
     int modelLength = arrlen(scene->models);
     for (int modelIndex = 0; modelIndex < modelLength; modelIndex++) {
         Model *m = &scene->models[modelIndex];
-        Mat4 projMat = getCameraTransform(&scene->cameras[scene->activeCameraIndex], renderer,
-                                          scene->models[modelIndex].modelTransform);
-        if (scene->models[modelIndex].hidden || !settings->showWireframe) {
+        if (m->hidden) {
             continue;
         }
+        Mat4 projMat = getModelTransform(renderer->viewProj, m);
         Vec4 edgeColor = (modelIndex == scene->activeModelIndex) ? settings->activeModelColor : settings->wireframeColor;
         for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
             TriangleFace *f = &m->faces[faceIndex];
@@ -214,23 +221,30 @@ void DrawModels(Scene *scene, Renderer *renderer) {
 void RenderScene(Scene *scene, Renderer *renderer, double time) {
     const RenderSettings *settings = renderer->settings;
 
-    if (settings->showStats) {
+    if (settings->showDebugLayer && settings->showStats) {
         DrawText(TextFormat("FPS: %d | Models: %d", GetFPS(), (int)arrlen(scene->models)), 420, 12, 12, WHITE);
     }
 
     // Set background color before drawing model wireframes
     for (int y = 0; y < settings->height; ++y) {
         for (int x = 0; x < settings->width; ++x) {
-            Vec4 *pixel = &renderer->pixels[y * settings->width + x];
-            if (settings->showProblem && (x == settings->problemX && y == settings->problemY)) {
-                *pixel = (Vec4){0};
-                // An example of drawing a circle and some text with raylib over your scene
-                DrawCircleLines(x, y, 2, RED);
-                DrawText("^problem", x, y + 2, 8, RED);
-            } else {
-                *pixel = settings->backgroundColor;
-            }
+            renderer->pixels[y * settings->width + x] = settings->backgroundColor;
         }
+    }
+
+    if (settings->showProblem && 0 <= settings->problemX && settings->problemX < settings->width &&
+        0 <= settings->problemY && settings->problemY < settings->height) {
+        renderer->pixels[settings->problemY * settings->width + settings->problemX] = (Vec4){0};
+        if (settings->showDebugLayer) {
+            // An example of drawing a circle and some text with raylib over your scene
+            DrawCircleLines(settings->problemX, settings->problemY, 2, RED);
+            DrawText("^problem", settings->problemX, settings->problemY + 2, 8, RED);
+        }
+    }
+
+    if (arrlen(scene->cameras) > 0 && scene->activeCameraIndex >= 0 &&
+        scene->activeCameraIndex < arrlen(scene->cameras)) {
+        renderer->viewProj = getCameraViewProj(&scene->cameras[scene->activeCameraIndex], renderer);
     }
 
     DrawModels(scene, renderer);
