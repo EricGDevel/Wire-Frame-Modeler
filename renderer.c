@@ -107,9 +107,15 @@ RenderSettings MakeDefaultRenderSettings(void) {
     settings.problemX = 300;
     settings.problemY = 300;
 
+    settings.enableFog = false;
+    settings.fogColor = settings.backgroundColor;
+    settings.fogNear = 2.0f;
+    settings.fogFar = 15.0f;
+
     settings.showWireframe = true;
     settings.backfaceCulling = false;
-    settings.ssaaFactor = 1;
+    settings.enableSSAA = false;
+    settings.ssaaFactor = 2;
 
     settings.renderingMethod = RENDERING_METHOD_SOFTWARE;
     return settings;
