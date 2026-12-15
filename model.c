@@ -18,6 +18,7 @@ static int ParseNextInt(const char *str, int *start, int len) {
     int i = *start;
     for (; i < len; ++i) {
         if (str[i] == '-') {
+            ++i;
             sign = -1;
             break;
         } else if (str[i] == '+') {
@@ -77,9 +78,9 @@ static float ParseNextFloat(const char *str, int *start, int len) {
         return 0.f;
     }
 
-    int before_dot = 0;
-    int after_dot = 0;
-    int fraction_digits = 0;
+    double before_dot = 0.0;
+    double after_dot = 0.0;
+    double frac_scale = 1.0;
 
     if (parse_before_dot) {
         for (; i < len; ++i) {
@@ -87,29 +88,46 @@ static float ParseNextFloat(const char *str, int *start, int len) {
                 break;
             }
 
-            before_dot *= 10;
-            before_dot += (int)(str[i] - '0');
+            before_dot = before_dot * 10.0 + (double)(str[i] - '0');
         }
     }
-    if (str[i] == '.') {
+    if (i < len && str[i] == '.') {
         ++i;
         for (; i < len; ++i) {
             if (str[i] < '0' || str[i] > '9') {
                 break;
             }
 
-            after_dot *= 10;
-            after_dot += (int)(str[i] - '0');
-            fraction_digits++;
+            after_dot = after_dot * 10.0 + (double)(str[i] - '0');
+            frac_scale *= 10.0;
         }
     }
 
-    float result = (float)before_dot + (float)after_dot / pow(10, fraction_digits);
+    double result = before_dot + after_dot / frac_scale;
 
-    result *= (float)sign;
+    if (i < len && (str[i] == 'e' || str[i] == 'E')) {
+        ++i;
+        int exp_sign = 1;
+        if (i < len && str[i] == '-') {
+            exp_sign = -1;
+            ++i;
+        } else if (i < len && str[i] == '+') {
+            ++i;
+        }
+        int exp_val = 0;
+        for (; i < len; ++i) {
+            if (str[i] < '0' || str[i] > '9') {
+                break;
+            }
+            exp_val = exp_val * 10 + (int)(str[i] - '0');
+        }
+        result *= pow(10.0, (double)(exp_sign * exp_val));
+    }
+
+    result *= (double)sign;
     *start = i;
 
-    return result;
+    return (float)result;
 }
 
 static Vec2 ParseNextVec2(const char *str, int *start, int len) {

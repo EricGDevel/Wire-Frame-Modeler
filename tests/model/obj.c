@@ -251,6 +251,21 @@ static void TestFacesVertexOnlySpec(void) {
     FreeModel(&m);
 }
 
+static void TestScientificNotationVertices(void) {
+    const char *obj =
+        "v 5.762756e-9 -0.1318365 3.146558\n"
+        "v -1.5E+2 2.5e-2 0.0\n"
+        "f 1 2 1\n";
+
+    Model m = LoadModelFromStr(obj);
+    EXPECT_INT("Scientific notation: vertexCount == 2", m.vertexCount, 2);
+    EXPECT_VEC3("Scientific notation: v0 parsed accurately (e-9)", m.vertices[0],
+                ((Vec3){5.762756e-9f, -0.1318365f, 3.146558f}));
+    EXPECT_VEC3("Scientific notation: v1 parsed accurately (E+2, e-2)", m.vertices[1],
+                ((Vec3){-150.0f, 0.025f, 0.0f}));
+    FreeModel(&m);
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR); // Silence expected OBJ loader warnings during edge-case tests
     PrintSuiteHeader("Running Model & OBJ Loader Unit Tests");
@@ -264,6 +279,7 @@ int main(void) {
     TestFacesVertexTextureSpec();
     TestObjEdgeCasesFormattingAndComments();
     TestFacesVertexOnlySpec();
+    TestScientificNotationVertices();
 
     return TestSummary();
 }
