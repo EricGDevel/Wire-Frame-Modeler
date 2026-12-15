@@ -274,6 +274,7 @@ static Model LoadModel(const char *data, int dataSize) {
     model.showBoundingBox = false;
     model.showVertexNormals = false;
     model.showFaceNormals = false;
+    model.shadingMode = SHADING_FLAT;
     model.modelTransform = CalcModelTransform(&model);
 
     return model;

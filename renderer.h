@@ -39,9 +39,16 @@ typedef struct RenderSettings {
     bool showProblem;
     int problemX, problemY;
 
+    // Fog (distance attenuation)
+    bool enableFog;
+    Vec4 fogColor;
+    float fogNear;
+    float fogFar;
+
     // HW2-ready toggles
     bool showWireframe;
     bool backfaceCulling;
+    bool enableSSAA;
     int ssaaFactor;
 
     RenderingMethod renderingMethod;
@@ -50,6 +57,13 @@ typedef struct RenderSettings {
 typedef struct Renderer {
     RenderSettings *settings;
     Vec4 *pixels;
+    float *zBuffer;
+
+    // Optional SSAA scratch buffers (allocated when enableSSAA is active)
+    Vec4 *ssaaPixels;
+    float *ssaaZBuffer;
+    int ssaaWidth;
+    int ssaaHeight;
 } Renderer;
 
 RenderSettings MakeDefaultRenderSettings(void);

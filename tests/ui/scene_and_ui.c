@@ -72,6 +72,39 @@ static void TestSceneCameraManagement(void) {
     arrfree(scene.cameras);
 }
 
+static void TestSceneLightManagement(void) {
+    Scene scene = {};
+
+    LightSource l0 = MakeDefaultLight(LIGHT_AMBIENT);
+    LightSource l1 = MakeDefaultLight(LIGHT_POINT);
+    l1.position = (Vec3){1.0f, 2.0f, 3.0f};
+    LightSource l2 = MakeDefaultLight(LIGHT_PARALLEL);
+    l2.direction = (Vec3){0.0f, -1.0f, 0.0f};
+
+    AddLight(&scene, l0);
+    AddLight(&scene, l1);
+    AddLight(&scene, l2);
+    EXPECT_INT("AddLight: count == 3", arrlen(scene.lights), 3);
+
+    // Out-of-bounds removals ignored
+    RemoveLight(&scene, -1);
+    RemoveLight(&scene, 10);
+    EXPECT_INT("RemoveLight out-of-bounds ignored", arrlen(scene.lights), 3);
+
+    // Remove middle light (l1)
+    RemoveLight(&scene, 1);
+    EXPECT_INT("RemoveLight middle: count == 2", arrlen(scene.lights), 2);
+    EXPECT_INT("Remaining light[0] is LIGHT_AMBIENT", scene.lights[0].type, LIGHT_AMBIENT);
+    EXPECT_INT("Remaining light[1] is LIGHT_PARALLEL", scene.lights[1].type, LIGHT_PARALLEL);
+
+    // Removing all lights is allowed
+    RemoveLight(&scene, 1);
+    RemoveLight(&scene, 0);
+    EXPECT_INT("RemoveLight all: count == 0", arrlen(scene.lights), 0);
+
+    arrfree(scene.lights);
+}
+
 static void TestColorConversions(void) {
     Color c = {255, 128, 0, 255};
     Vec4 v = V4FromColor(c);
@@ -134,6 +167,7 @@ int main(void) {
 
     TestSceneModelManagement();
     TestSceneCameraManagement();
+    TestSceneLightManagement();
     TestColorConversions();
     TestFocusCameraAndTransformDelta();
 

@@ -749,7 +749,8 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
                 BOX_FLOAT(&activeModel->rotation.z, &left, uiTop, "Model Rotation Z (rad)");
                 uiTop += rowHeight;
             }
-            { // Scale row
+            { // Scale row (with Uniform Scale lock)
+                static bool uniformScale = false;
                 float left = uiLeft + margin;
                 const char *label = "scale: ";
                 Rectangle rect = (Rectangle){left, uiTop, 80, 16};
@@ -759,6 +760,42 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
                 BOX_FLOAT(&activeModel->scale.x, &left, uiTop, "Model Scale X");
                 BOX_FLOAT(&activeModel->scale.y, &left, uiTop, "Model Scale Y");
                 BOX_FLOAT(&activeModel->scale.z, &left, uiTop, "Model Scale Z");
+
+                left += 6;
+                GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Uniform", &uniformScale);
+
+                if (uniformScale) {
+                    if (activeModel->scale.x != prevModScale.x) {
+                        activeModel->scale.y = activeModel->scale.z = activeModel->scale.x;
+                    } else if (activeModel->scale.y != prevModScale.y) {
+                        activeModel->scale.x = activeModel->scale.z = activeModel->scale.y;
+                    } else if (activeModel->scale.z != prevModScale.z) {
+                        activeModel->scale.x = activeModel->scale.y = activeModel->scale.z;
+                    }
+                }
+                uiTop += rowHeight;
+            }
+            { // Shading mode row
+                float left = uiLeft + margin;
+                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
+                GuiDrawText("shading: ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+                left += rect.width + 2;
+
+                static const char *shadingNames[SHADING_MODE_COUNT] = {
+                    [SHADING_FLAT] = "Flat",
+                    [SHADING_GOURAUD] = "Gouraud",
+                    [SHADING_PHONG] = "Phong",
+                };
+                int mode = (activeModel->shadingMode >= 0 && activeModel->shadingMode < SHADING_MODE_COUNT)
+                    ? activeModel->shadingMode
+                    : SHADING_FLAT;
+                Rectangle modeRect = (Rectangle){left, uiTop, 84, 16};
+                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), modeRect)) {
+                    tooltip = "Click to cycle Flat / Gouraud / Phong shading";
+                }
+                if (GuiButton(modeRect, shadingNames[mode])) {
+                    activeModel->shadingMode = (ShadingMode)((mode + 1) % SHADING_MODE_COUNT);
+                }
                 uiTop += rowHeight;
             }
             if (activeModel != &dummyModel &&
@@ -1296,15 +1333,258 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
             BOX_FLOAT_CLAMP0(&settings->pixelsPerUnit, &left, uiTop, "Pixels per NDC unit (fixed scale mode)");
             uiTop += rowHeight;
         }
+        { // Fog row
+            float left = uiLeft + margin;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Fog", &settings->enableFog);
+            left += 54;
+
+            Rectangle fogColorRect = (Rectangle){left, uiTop, 18, 16};
+            left += fogColorRect.width + 6;
+            if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), fogColorRect)) {
+                tooltip = "Fog Color";
+            }
+            if (GuiButton(fogColorRect, NULL)) {
+                colorPickerValue = &settings->fogColor;
+                colorPickerX = (int)left + 8;
+                colorPickerY = uiTop + 8;
+            }
+            GuiDrawRectangle((Rectangle){fogColorRect.x + 2, fogColorRect.y + 2, fogColorRect.width - 4,
+                                         fogColorRect.height - 4},
+                             1, GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)), ColorFromV4(settings->fogColor));
+
+            Rectangle nearLabel = (Rectangle){left, uiTop, 36, 16};
+            GuiDrawText("near:", nearLabel, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+            left += nearLabel.width + 2;
+            BOX_FLOAT_CLAMP0(&settings->fogNear, &left, uiTop, "Fog near distance");
+
+            left += 4;
+            Rectangle farLabel = (Rectangle){left, uiTop, 28, 16};
+            GuiDrawText("far:", farLabel, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+            left += farLabel.width + 2;
+            BOX_FLOAT_CLAMP0(&settings->fogFar, &left, uiTop, "Fog far distance");
+            uiTop += rowHeight;
+        }
         { // HW2-ready toggles row
             float left = uiLeft + margin;
             GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Backface Cull", &settings->backfaceCulling);
             left += 112;
-            Rectangle ssaaLabel = (Rectangle){left, uiTop, 42, 16};
-            GuiDrawText("SSAA: ", ssaaLabel, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-            left += ssaaLabel.width + 2;
-            BOX_INT_CLAMP(&settings->ssaaFactor, 1, 4, &left, uiTop, "Supersampling anti-aliasing factor (1-4)");
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "SSAA", &settings->enableSSAA);
+            left += 60;
+            BOX_INT_CLAMP(&settings->ssaaFactor, 2, 4, &left, uiTop, "Supersampling anti-aliasing factor (2x-4x)");
             uiTop += rowHeight + margin / 2;
+        }
+    }
+
+    // ========================================================================
+    // LIGHT CONTROLS
+    // ========================================================================
+    static bool showLightControls = true;
+    {
+        Rectangle rect = (Rectangle){uiLeft - margin / 2, uiTop + margin / 2, margin, margin};
+        GuiCheckBox(rect, NULL, &showLightControls);
+
+        GuiLine((Rectangle){uiLeft + margin, uiTop + margin, uiWidth - margin * 2, 0}, "Light Controls");
+        uiTop += 2 * margin;
+    }
+
+    if (showLightControls) {
+        { // Add light buttons
+            float left = uiLeft + margin;
+            static const char *addLightLabels[LIGHT_TYPE_COUNT] = {
+                [LIGHT_AMBIENT] = "+ Ambient",
+                [LIGHT_POINT] = "+ Point",
+                [LIGHT_PARALLEL] = "+ Parallel",
+            };
+            for (int t = 0; t < LIGHT_TYPE_COUNT; ++t) {
+                Rectangle rect = (Rectangle){left, uiTop, margin + GuiGetTextWidth(addLightLabels[t]), 20};
+                left += rect.width + 4;
+                if (GuiButton(rect, addLightLabels[t])) {
+                    AddLight(scene, MakeDefaultLight((LightType)t));
+                    scene->activeLightIndex = (int)arrlen(scene->lights) - 1;
+                }
+            }
+        }
+        uiTop += 24;
+
+        { // Active light inspector
+            LightSource dummyLight = MakeDefaultLight(LIGHT_POINT);
+            LightSource *activeLight = &dummyLight;
+            bool lock = false;
+            if (arrlen(scene->lights) > 0 && scene->activeLightIndex >= 0 &&
+                scene->activeLightIndex < arrlen(scene->lights)) {
+                activeLight = &scene->lights[scene->activeLightIndex];
+            } else {
+                lock = !GuiIsLocked();
+            }
+            if (lock) {
+                GuiLock();
+            }
+
+            float rowHeight = 18;
+            static const char *lightTypeNames[LIGHT_TYPE_COUNT] = {
+                [LIGHT_AMBIENT] = "Ambient",
+                [LIGHT_POINT] = "Point",
+                [LIGHT_PARALLEL] = "Parallel",
+            };
+
+            { // Type, enabled, color, intensity row
+                float left = uiLeft + margin;
+                int lt = (activeLight->type >= 0 && activeLight->type < LIGHT_TYPE_COUNT) ? activeLight->type : 0;
+                Rectangle typeRect = (Rectangle){left, uiTop, 64, 16};
+                left += typeRect.width + 4;
+                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), typeRect)) {
+                    tooltip = "Click to cycle Ambient / Point / Parallel light";
+                }
+                if (GuiButton(typeRect, lightTypeNames[lt])) {
+                    activeLight->type = (LightType)((lt + 1) % LIGHT_TYPE_COUNT);
+                }
+
+                GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "On", &activeLight->enabled);
+                left += 42;
+
+                Rectangle colRect = (Rectangle){left, uiTop, 18, 16};
+                left += colRect.width + 6;
+                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), colRect)) {
+                    tooltip = "Light Color";
+                }
+                if (GuiButton(colRect, NULL)) {
+                    colorPickerValue = &activeLight->color;
+                    colorPickerX = (int)left + 8;
+                    colorPickerY = uiTop + 8;
+                }
+                GuiDrawRectangle((Rectangle){colRect.x + 2, colRect.y + 2, colRect.width - 4, colRect.height - 4}, 1,
+                                 GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)), ColorFromV4(activeLight->color));
+
+                Rectangle intLabel = (Rectangle){left, uiTop, 56, 16};
+                GuiDrawText("intensity:", intLabel, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+                left += intLabel.width + 2;
+                BOX_FLOAT_CLAMP0(&activeLight->intensity, &left, uiTop, "Light intensity");
+                uiTop += rowHeight;
+            }
+
+            if (activeLight->type == LIGHT_POINT) {
+                float left = uiLeft + margin;
+                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
+                GuiDrawText("position: ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+                left += rect.width + 2;
+                BOX_FLOAT(&activeLight->position.x, &left, uiTop, "Light Position X");
+                BOX_FLOAT(&activeLight->position.y, &left, uiTop, "Light Position Y");
+                BOX_FLOAT(&activeLight->position.z, &left, uiTop, "Light Position Z");
+                uiTop += rowHeight;
+            } else if (activeLight->type == LIGHT_PARALLEL) {
+                float left = uiLeft + margin;
+                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
+                GuiDrawText("direction: ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+                left += rect.width + 2;
+                BOX_FLOAT(&activeLight->direction.x, &left, uiTop, "Light Direction X");
+                BOX_FLOAT(&activeLight->direction.y, &left, uiTop, "Light Direction Y");
+                BOX_FLOAT(&activeLight->direction.z, &left, uiTop, "Light Direction Z");
+                uiTop += rowHeight;
+            }
+
+            if (lock) {
+                GuiUnlock();
+            }
+        }
+
+        { // Light list controls
+            int rowHeight = 20;
+            int itemCount = 2;
+            int lightCount = (int)arrlen(scene->lights);
+
+            static Rectangle lightPanelView = {0};
+            Rectangle scrollRect =
+                (Rectangle){uiLeft - 1, uiTop - 1, uiWidth - 2 * margin + 2, itemCount * (rowHeight + 2)};
+            Rectangle contentRect = scrollRect;
+            contentRect.x += 1;
+            contentRect.y += 1;
+            int scrollBarWidth = GuiGetStyle(LISTVIEW, SCROLLBAR_WIDTH) + 2 * GuiGetStyle(DEFAULT, BORDER_WIDTH);
+            contentRect.width -= scrollBarWidth + 2;
+            contentRect.height = lightCount * (rowHeight + 2);
+            static Vector2 lightPanelScroll = {0, 0};
+            GuiScrollPanel(scrollRect, NULL, contentRect, &lightPanelScroll, &lightPanelView);
+            int scrollTop = (int)(contentRect.y + lightPanelScroll.y);
+
+            if (contentRect.height < scrollRect.height) {
+                GuiDrawRectangle((Rectangle){scrollRect.x + scrollRect.width - scrollBarWidth, scrollRect.y + 1,
+                                             scrollBarWidth - 1, scrollRect.height - 2},
+                                 0, WHITE, GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_NORMAL)));
+            }
+
+            uiTop += (int)scrollRect.height + 2;
+            bool lock = !CheckCollisionPointRec(GetMousePosition(), scrollRect) && !GuiIsLocked();
+            if (lock) {
+                GuiLock();
+            }
+
+            BeginScissorMode(lightPanelView.x, lightPanelView.y, lightPanelView.width, lightPanelView.height);
+            static const char *lightTags[LIGHT_TYPE_COUNT] = {
+                [LIGHT_AMBIENT] = "Ambient",
+                [LIGHT_POINT] = "Point",
+                [LIGHT_PARALLEL] = "Parallel",
+            };
+            for (int lightIndex = 0; lightIndex < lightCount; ++lightIndex) {
+                LightSource *light = &scene->lights[lightIndex];
+                int left = (int)contentRect.x;
+                int right = (int)(contentRect.x + contentRect.width);
+
+                {
+                    Rectangle rect = (Rectangle){left, scrollTop, rowHeight, rowHeight};
+                    left += rowHeight + 2;
+                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
+                        tooltip = "Enable/Disable Light";
+                    }
+                    GuiToggle(rect, GuiIconText(light->enabled ? ICON_EYE_ON : ICON_EYE_OFF, NULL), &light->enabled);
+                }
+                {
+                    Rectangle rect = (Rectangle){right - rowHeight, scrollTop, rowHeight, rowHeight};
+                    right -= rowHeight + 2;
+                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
+                        tooltip = "Delete Light";
+                    }
+                    if (GuiButton(rect, GuiIconText(ICON_BIN, NULL))) {
+                        RemoveLight(scene, lightIndex);
+                        if (scene->activeLightIndex >= (int)arrlen(scene->lights)) {
+                            scene->activeLightIndex = (int)arrlen(scene->lights) - 1;
+                        }
+                        break;
+                    }
+                }
+                {
+                    int lt = (light->type >= 0 && light->type < LIGHT_TYPE_COUNT) ? light->type : 0;
+                    const char *label = TextFormat(" Light %2d (%s)", lightIndex, lightTags[lt]);
+                    Rectangle rect = (Rectangle){left, scrollTop, right - left, rowHeight};
+
+                    bool hovered = false;
+                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
+                        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                            scene->activeLightIndex = lightIndex;
+                        }
+                        hovered = true;
+                    }
+
+                    bool active = (lightIndex == scene->activeLightIndex);
+                    Color backColor = GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR));
+                    Color textColor = GetColor(GuiGetStyle(DEFAULT, TEXT));
+                    int border = hovered ? 2 : 0;
+                    if (active) {
+                        backColor = GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_PRESSED));
+                        textColor = GetColor(GuiGetStyle(DEFAULT, TEXT_COLOR_PRESSED));
+                    } else if (hovered) {
+                        backColor = GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_FOCUSED));
+                        textColor = GetColor(GuiGetStyle(DEFAULT, TEXT_COLOR_FOCUSED));
+                    }
+
+                    GuiDrawRectangle(rect, border, GetColor(GuiGetStyle(DEFAULT, BORDER_COLOR_FOCUSED)), backColor);
+                    GuiDrawText(label, rect, TEXT_ALIGN_LEFT, textColor);
+                }
+                scrollTop += rowHeight + 2;
+            }
+            EndScissorMode();
+
+            if (lock) {
+                GuiUnlock();
+            }
         }
     }
 

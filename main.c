@@ -84,6 +84,7 @@ int main() {
 
                 int pixelCount = renderSettings.width * renderSettings.height;
                 renderer.pixels = MemRealloc(renderer.pixels, pixelCount * sizeof(*renderer.pixels));
+                renderer.zBuffer = MemRealloc(renderer.zBuffer, pixelCount * sizeof(*renderer.zBuffer));
 
                 initialized = true;
             }

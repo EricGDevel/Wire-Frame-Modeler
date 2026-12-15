@@ -22,6 +22,14 @@ typedef struct Material {
     float shininess;
 } Material;
 
+typedef enum {
+    SHADING_FLAT = 0,
+    SHADING_GOURAUD = 1,
+    SHADING_PHONG = 2,
+
+    SHADING_MODE_COUNT,
+} ShadingMode;
+
 typedef struct Model {
     // Model geometry data
     int vertexCount;
@@ -51,6 +59,7 @@ typedef struct Model {
     bool showFaceNormals;
     bool showBoundingBox;
     Vec3 minBound, maxBound;
+    ShadingMode shadingMode;
 
     // GPU handles (HW3)
     unsigned int gpuVertexBufferId;
