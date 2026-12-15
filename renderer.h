@@ -58,6 +58,7 @@ typedef struct Renderer {
     RenderSettings *settings;
     Vec4 *pixels;
     float *zBuffer;
+    Mat4 viewProj; // Active camera P * V, updated once per frame in RenderScene
 
     // Optional SSAA scratch buffers (allocated when enableSSAA is active)
     Vec4 *ssaaPixels;
@@ -66,6 +67,8 @@ typedef struct Renderer {
     int ssaaHeight;
 } Renderer;
 
+Mat4 getCameraViewProj(const Camera *cam, const Renderer *renderer);
+Mat4 getModelTransform(Mat4 viewProj, const Model *model);
 RenderSettings MakeDefaultRenderSettings(void);
 void RenderScene(Scene *scene, Renderer *renderer, double time);
 

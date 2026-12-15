@@ -62,16 +62,22 @@ void bresenhamLowSlope(Renderer *renderer, const Vec2i p1, const Vec2i p2, const
     }
 }
 
-Mat4 getCameraTransform(const Camera *cam, Renderer *renderer, Mat4 modelTransform) {
+Mat4 getCameraViewProj(const Camera *cam, const Renderer *renderer) {
+    (void)renderer;
     Mat4 lookAtMat = M4LookAt(cam->Position, cam->target, cam->up);
     Mat4 p = M4DiagS(1);
     if (cam->pType == PTOrthographic) {
         p = M4Orthographic(cam->left, cam->right, cam->bottom, cam->top, cam->zNear, cam->zFar);
     } else if (cam->pType == PTPerspective) {
-        p = M4Perspective(cam->fov, 1, cam->zNear,
-                          cam->zFar);
+        p = M4Perspective(cam->fov, 1, cam->zNear, cam->zFar);
     }
-    return M4MulM4(p, M4MulM4(lookAtMat, modelTransform));
+    return M4MulM4(p, lookAtMat);
+}
+
+Mat4 getModelTransform(Mat4 viewProj, const Model *model) { return M4MulM4(viewProj, model->modelTransform); }
+
+Mat4 getCameraTransform(const Camera *cam, Renderer *renderer, Mat4 modelTransform) {
+    return M4MulM4(getCameraViewProj(cam, renderer), modelTransform);
 }
 
 void bresenham(Renderer *renderer, const Vec2i p1, const Vec2i p2, const Vec4 color) {
@@ -152,8 +158,7 @@ static void DrawCentredLine(Renderer *renderer, Mat4 projMat, Vec3 centre, Vec3 
 
 
 void DrawCameraPositions(Scene *scene, Renderer *renderer) {
-    const Camera *activeCamera = &scene->cameras[scene->activeCameraIndex];
-    Mat4 worldToClip = getCameraTransform(activeCamera, renderer, M4DiagS(1));
+    Mat4 worldToClip = renderer->viewProj;
     for (int i = 0; i < arrlen(scene->cameras); i++) {
         if (i == scene->activeCameraIndex) {
             continue;
@@ -185,8 +190,7 @@ void DrawModels(Scene *scene, Renderer *renderer) {
         if (m->hidden) {
             continue;
         }
-        Mat4 projMat = getCameraTransform(&scene->cameras[scene->activeCameraIndex], renderer,
-                                          scene->models[modelIndex].modelTransform);
+        Mat4 projMat = getModelTransform(renderer->viewProj, m);
         Vec4 edgeColor = (modelIndex == scene->activeModelIndex) ? settings->activeModelColor : settings->wireframeColor;
         for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
             TriangleFace *f = &m->faces[faceIndex];
@@ -236,6 +240,11 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
             DrawCircleLines(settings->problemX, settings->problemY, 2, RED);
             DrawText("^problem", settings->problemX, settings->problemY + 2, 8, RED);
         }
+    }
+
+    if (arrlen(scene->cameras) > 0 && scene->activeCameraIndex >= 0 &&
+        scene->activeCameraIndex < arrlen(scene->cameras)) {
+        renderer->viewProj = getCameraViewProj(&scene->cameras[scene->activeCameraIndex], renderer);
     }
 
     DrawModels(scene, renderer);
