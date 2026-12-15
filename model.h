@@ -17,6 +17,10 @@ typedef union {
     FaceElement elements[3];
 } TriangleFace;
 
+typedef struct Material {
+    Vec3 ambientColor, emissiveColor, diffuseColor, specularColor;
+    float shininess;
+} Material;
 
 typedef struct Model {
     // Model geometry data
@@ -53,6 +57,8 @@ typedef struct Model {
     unsigned int gpuNormalBufferId;
 
     unsigned int gpuVertexArrayId;
+    // Material data
+    Material material;
 } Model;
 
 
