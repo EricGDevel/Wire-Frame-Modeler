@@ -1,7 +1,8 @@
 #include "zbuffer.h"
-
+#include "effects.h"
 #include <math.h>
 #include <stddef.h>
+#include "math.h"
 #include "stb_ds.h" // For dynamic arrays
 
 void ZBufferClear(Renderer *renderer) {
@@ -36,6 +37,9 @@ static inline void PlotPixelZ(Renderer *renderer, int x, int y, float z, Vec4 co
     int idx = y * width + x;
     if (z < renderer->zBuffer[idx]) {
         renderer->zBuffer[idx] = z;
+        if(renderer->settings->enableFog){
+            color = V3toV4(fog(renderer, idx, color));
+        }
         renderer->pixels[idx] = color;
     }
 }
