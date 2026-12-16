@@ -118,7 +118,9 @@ RenderSettings MakeDefaultRenderSettings(void) {
     settings.fogNear = 2.0f;
     settings.fogFar = 15.0f;
 
-    settings.showWireframe = true;
+    settings.showSolid = true;
+    settings.showZBuffer = false;
+    settings.showWireframe = false;
     settings.backfaceCulling = false;
     settings.enableSSAA = false;
     settings.ssaaFactor = 2;

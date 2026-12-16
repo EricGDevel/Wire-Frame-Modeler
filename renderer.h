@@ -46,6 +46,8 @@ typedef struct RenderSettings {
     float fogFar;
 
     // HW2-ready toggles
+    bool showSolid;
+    bool showZBuffer;
     bool showWireframe;
     bool backfaceCulling;
     bool enableSSAA;

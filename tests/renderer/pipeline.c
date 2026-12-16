@@ -55,6 +55,7 @@ static Renderer MakeTestRenderer(RenderSettings *settings, int width, int height
     settings->height = height;
     settings->showStats = false;   // Avoid Raylib DrawText without an initialized window
     settings->showProblem = false; // Avoid Raylib DrawCircleLines without an initialized window
+    settings->showWireframe = true; // This suite tests wireframe pipeline behavior
 
     Renderer renderer = {};
     renderer.settings = settings;
