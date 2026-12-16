@@ -80,25 +80,23 @@ void DrawCentredLine(Renderer *renderer, Mat4 projMat, Vec3 centre, Vec3 directi
 
 void DrawCameraPositions(Scene *scene, Renderer *renderer) {
     Mat4 worldToClip = renderer->viewProj;
-    for (int i = 0; i < arrlen(scene->cameras); i++) {
+    Vec4 color = renderer->settings->cameraWidgetColor;
+    int cameraCount = (int)arrlen(scene->cameras);
+
+    for (int i = 0; i < cameraCount; ++i) {
         if (i == scene->activeCameraIndex) {
             continue;
         }
 
-        const Vec3 *cameraPos = &scene->cameras[i].Position;
+        const Camera *cam = &scene->cameras[i];
+        Vec3 pos = cam->Position;
+        Vec3 up = cam->up;
+        Vec3 forward = V3Sub(cam->target, pos);
+        Vec3 right = V3Cross(forward, up);
 
-        // Create Asymmetric plus so orientation and target can be determined at a glance
-        // TODO
-        Vec3 cameraUp = scene->cameras[i].up;
-        Vec3 cameraForward = V3Sub(scene->cameras[i].target, *cameraPos);
-        Vec3 cameraRight = V3Cross(cameraForward, cameraUp);
-
-        DrawCentredLine(renderer, worldToClip, *cameraPos, cameraUp, CAMPLUS_UP_LEN,
-                        renderer->settings->cameraWidgetColor);
-        DrawCentredLine(renderer, worldToClip, *cameraPos, cameraForward, CAMPLUS_FORWARD_LEN,
-                        renderer->settings->cameraWidgetColor);
-        DrawCentredLine(renderer, worldToClip, *cameraPos, cameraRight, CAMPLUS_RIGHT_LEN,
-                        renderer->settings->cameraWidgetColor);
+        DrawCentredLine(renderer, worldToClip, pos, up, CAMPLUS_UP_LEN, color);
+        DrawCentredLine(renderer, worldToClip, pos, forward, CAMPLUS_FORWARD_LEN, color);
+        DrawCentredLine(renderer, worldToClip, pos, right, CAMPLUS_RIGHT_LEN, color);
     }
 }
 
