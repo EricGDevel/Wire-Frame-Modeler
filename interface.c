@@ -1298,13 +1298,12 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
             left += labelRect.width + 2;
 
             Vec4 *colorPtrs[] = {
-                &settings->backgroundColor, &settings->wireframeColor,  &settings->activeModelColor,
+                &settings->backgroundColor,  &settings->wireframeColor,    &settings->activeModelColor,
                 &settings->boundingBoxColor, &settings->vertexNormalColor, &settings->faceNormalColor,
-                &settings->cameraWidgetColor,
             };
             const char *colorTips[] = {
-                "Background Color", "Wireframe Color",   "Active Model Color", "Bounding Box Color",
-                "Vertex Normal Color", "Face Normal Color", "Camera Widget Color",
+                "Background Color",    "Wireframe Color",   "Active Model Color",
+                "Bounding Box Color",  "Vertex Normal Color", "Face Normal Color",
             };
             int colorCount = (int)(sizeof(colorPtrs) / sizeof(colorPtrs[0]));
             for (int i = 0; i < colorCount; ++i) {
@@ -1371,6 +1370,13 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
             GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "SSAA", &settings->enableSSAA);
             left += 60;
             BOX_INT_CLAMP(&settings->ssaaFactor, 2, 4, &left, uiTop, "Supersampling anti-aliasing factor (2x-4x)");
+            uiTop += rowHeight;
+        }
+        { // Z-buffer toggles row
+            float left = uiLeft + margin;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Solid (Z-Buf)", &settings->showSolid);
+            left += 112;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Z-Buffer View", &settings->showZBuffer);
             uiTop += rowHeight + margin / 2;
         }
     }

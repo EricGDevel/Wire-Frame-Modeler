@@ -24,7 +24,6 @@ typedef struct RenderSettings {
     Vec4 boundingBoxColor;
     Vec4 vertexNormalColor;
     Vec4 faceNormalColor;
-    Vec4 cameraWidgetColor;
 
     // Display & overlay controls
     bool showDebugLayer;
@@ -46,6 +45,8 @@ typedef struct RenderSettings {
     float fogFar;
 
     // HW2-ready toggles
+    bool showSolid;
+    bool showZBuffer;
     bool showWireframe;
     bool backfaceCulling;
     bool enableSSAA;
@@ -67,8 +68,15 @@ typedef struct Renderer {
     int ssaaHeight;
 } Renderer;
 
+// Shared functions used by both wireframe and zbuffer modules
+void plotPixel(Renderer *renderer, const int x, const int y, const Vec4 color);
 Mat4 getCameraViewProj(const Camera *cam, const Renderer *renderer);
 Mat4 getModelTransform(Mat4 viewProj, const Model *model);
+Mat4 getCameraTransform(const Camera *cam, Renderer *renderer, Mat4 modelTransform);
+Vec3 ClipToScreen(Vec4 v, const Renderer *r);
+Vec2i V4toScreen(Vec4 v, const Renderer *r);
+bool IsClipPointVisible(Vec4 v);
+
 RenderSettings MakeDefaultRenderSettings(void);
 void RenderScene(Scene *scene, Renderer *renderer, double time);
 

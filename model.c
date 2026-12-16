@@ -293,6 +293,13 @@ static Model LoadModel(const char *data, int dataSize) {
     model.showVertexNormals = false;
     model.showFaceNormals = false;
     model.shadingMode = SHADING_FLAT;
+    model.material = (Material){
+        .ambientColor = {0.20f, 0.20f, 0.22f},
+        .emissiveColor = {0.0f, 0.0f, 0.0f},
+        .diffuseColor = {0.72f, 0.74f, 0.78f},
+        .specularColor = {0.50f, 0.50f, 0.50f},
+        .shininess = 32.0f,
+    };
     model.modelTransform = CalcModelTransform(&model);
 
     return model;
