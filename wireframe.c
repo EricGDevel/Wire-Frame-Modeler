@@ -7,6 +7,11 @@
 #define CAMPLUS_UP_LEN      0.3f
 #define CAMPLUS_RIGHT_LEN   0.3f
 
+// Muted pastel Blender-style axis colors (X=Right red, Y=Up green, Z=Forward blue)
+static const Vec4 CAM_AXIS_RIGHT_COLOR   = {0.85f, 0.45f, 0.48f, 1.0f};
+static const Vec4 CAM_AXIS_UP_COLOR      = {0.50f, 0.80f, 0.55f, 1.0f};
+static const Vec4 CAM_AXIS_FORWARD_COLOR = {0.48f, 0.66f, 0.88f, 1.0f};
+
 /**
  * Generalized integer Bresenham line drawer between screen-space endpoints p1 and p2 (xy = pixels, z = NDC depth).
  * When depthTest is true, linearly interpolates NDC depth with a small constant bias against renderer->zBuffer
@@ -80,7 +85,6 @@ void DrawCentredLine(Renderer *renderer, Mat4 projMat, Vec3 centre, Vec3 directi
 
 void DrawCameraPositions(Scene *scene, Renderer *renderer) {
     Mat4 worldToClip = renderer->viewProj;
-    Vec4 color = renderer->settings->cameraWidgetColor;
     int cameraCount = (int)arrlen(scene->cameras);
 
     for (int i = 0; i < cameraCount; ++i) {
@@ -90,13 +94,13 @@ void DrawCameraPositions(Scene *scene, Renderer *renderer) {
 
         const Camera *cam = &scene->cameras[i];
         Vec3 pos = cam->Position;
-        Vec3 up = cam->up;
-        Vec3 forward = V3Sub(cam->target, pos);
+        Vec3 up = V3Normalize(cam->up);
+        Vec3 forward = V3Normalize(V3Sub(cam->target, pos));
         Vec3 right = V3Cross(forward, up);
 
-        DrawCentredLine(renderer, worldToClip, pos, up, CAMPLUS_UP_LEN, color);
-        DrawCentredLine(renderer, worldToClip, pos, forward, CAMPLUS_FORWARD_LEN, color);
-        DrawCentredLine(renderer, worldToClip, pos, right, CAMPLUS_RIGHT_LEN, color);
+        Draw3DLine(renderer, worldToClip, pos, V3Add(pos, V3MulS(forward, CAMPLUS_FORWARD_LEN)), CAM_AXIS_FORWARD_COLOR);
+        Draw3DLine(renderer, worldToClip, pos, V3Add(pos, V3MulS(up, CAMPLUS_UP_LEN)), CAM_AXIS_UP_COLOR);
+        Draw3DLine(renderer, worldToClip, pos, V3Add(pos, V3MulS(right, CAMPLUS_RIGHT_LEN)), CAM_AXIS_RIGHT_COLOR);
     }
 }
 

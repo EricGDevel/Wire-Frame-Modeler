@@ -1298,13 +1298,12 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
             left += labelRect.width + 2;
 
             Vec4 *colorPtrs[] = {
-                &settings->backgroundColor, &settings->wireframeColor,  &settings->activeModelColor,
+                &settings->backgroundColor,  &settings->wireframeColor,    &settings->activeModelColor,
                 &settings->boundingBoxColor, &settings->vertexNormalColor, &settings->faceNormalColor,
-                &settings->cameraWidgetColor,
             };
             const char *colorTips[] = {
-                "Background Color", "Wireframe Color",   "Active Model Color", "Bounding Box Color",
-                "Vertex Normal Color", "Face Normal Color", "Camera Widget Color",
+                "Background Color",    "Wireframe Color",   "Active Model Color",
+                "Bounding Box Color",  "Vertex Normal Color", "Face Normal Color",
             };
             int colorCount = (int)(sizeof(colorPtrs) / sizeof(colorPtrs[0]));
             for (int i = 0; i < colorCount; ++i) {

@@ -24,7 +24,6 @@ typedef struct RenderSettings {
     Vec4 boundingBoxColor;
     Vec4 vertexNormalColor;
     Vec4 faceNormalColor;
-    Vec4 cameraWidgetColor;
 
     // Display & overlay controls
     bool showDebugLayer;

@@ -65,7 +65,6 @@ RenderSettings MakeDefaultRenderSettings(void) {
     settings.boundingBoxColor = (Vec4){1.0f, 0.85f, 0.20f, 1.0f};
     settings.vertexNormalColor = (Vec4){0.25f, 0.85f, 1.0f, 1.0f};
     settings.faceNormalColor = (Vec4){1.0f, 0.50f, 0.20f, 1.0f};
-    settings.cameraWidgetColor = (Vec4){1.0f, 0.35f, 0.75f, 1.0f};
 
     settings.showDebugLayer = true;
     settings.showCameras = true;
