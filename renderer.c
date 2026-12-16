@@ -2,6 +2,7 @@
 
 #include <raylib.h>
 
+#include "math.h"
 #include "stb_ds.h" // For dynamic arrays
 #include "wireframe.h"
 #include "zbuffer.h"
@@ -11,6 +12,7 @@ void plotPixel(Renderer *renderer, const int x, const int y, const Vec4 color) {
         renderer->pixels[y * renderer->settings->width + x] = color;
     }
 }
+
 
 Mat4 getCameraViewProj(const Camera *cam, const Renderer *renderer) {
     (void)renderer;
