@@ -188,27 +188,24 @@ static void RasterizeTriangleZ(Renderer *renderer, Vec3 v0, Vec3 v1, Vec3 v2, Ve
     for (int y = yMin; y <= yMax; ++y) {
         float yc = (float)y + 0.5f;
         float tLong = (yc - v0.y) / dyLong;
-        float xLong = v0.x + tLong * (v2.x - v0.x);
-        float zLong = v0.z + tLong * (v2.z - v0.z);
+        Vec3 pLong = V3Lerp(v0, tLong, v2);
 
-        float xShort, zShort;
+        Vec3 pShort;
         if (yc < v1.y) {
             if (dyLower < 1e-6f) {
                 continue;
             }
             float tShort = (yc - v0.y) / dyLower;
-            xShort = v0.x + tShort * (v1.x - v0.x);
-            zShort = v0.z + tShort * (v1.z - v0.z);
+            pShort = V3Lerp(v0, tShort, v1);
         } else {
             if (dyUpper < 1e-6f) {
                 continue;
             }
             float tShort = (yc - v1.y) / dyUpper;
-            xShort = v1.x + tShort * (v2.x - v1.x);
-            zShort = v1.z + tShort * (v2.z - v1.z);
+            pShort = V3Lerp(v1, tShort, v2);
         }
 
-        RasterizeSpanZ(renderer, y, xLong, zLong, xShort, zShort, color);
+        RasterizeSpanZ(renderer, y, pLong.x, pLong.z, pShort.x, pShort.z, color);
     }
 }
 
