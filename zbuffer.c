@@ -1,5 +1,7 @@
 #include "zbuffer.h"
 #include "effects.h"
+#include "shading.h"
+
 #include <math.h>
 #include <stddef.h>
 #include "math.h"
@@ -25,7 +27,7 @@ void ZBufferClear(Renderer *renderer) {
  * - https://en.wikipedia.org/wiki/Z-buffering
  * - https://www.scratchapixel.com/lessons/3d-basic-rendering/rasterization-practical-implementation/visibility-problem-depth-buffer-depth-interpolation.html
  */
-static inline void PlotPixelZ(Renderer *renderer, int x, int y, float z, Vec4 color) {
+void PlotPixelZ(Renderer *renderer, int x, int y, float z, Vec4 color) {
     int width = renderer->settings->width;
     int height = renderer->settings->height;
     if (x < 0 || x >= width || y < 0 || y >= height) {
@@ -211,78 +213,6 @@ static void RasterizeTriangleZ(Renderer *renderer, Vec3 v0, Vec3 v1, Vec3 v2, Ve
 }
 
 /**
- * Computes a single flat-shaded RGBA color for a world-space triangle (wA, wB, wC) at its centroid.
- * Evaluates emissive, ambient, Lambertian diffuse, and Phong specular terms across all enabled
- * scene lights (or a default directional headlight when no lights exist in the scene).
- *
- * Algorithm: Flat shading with the Phong reflection model (Bui Tuong Phong, 1975) and
- * Lambertian cosine diffuse reflectance.
- *
- * References:
- * - https://en.wikipedia.org/wiki/Phong_reflection_model
- * - https://en.wikipedia.org/wiki/Lambertian_reflectance
- * - https://learnopengl.com/Lighting/Basic-Lighting
- */
-static Vec4 ComputeFlatFaceColor(const Scene *scene, const Model *model, Vec3 wA, Vec3 wB, Vec3 wC,
-                                 bool backfaceCulling) {
-    Vec3 n = V3Normalize(V3Cross(V3Sub(wB, wA), V3Sub(wC, wA)));
-    Vec3 center = V3DivS(V3Add(V3Add(wA, wB), wC), 3.0f);
-
-    Vec3 camPos = (Vec3){0.0f, 0.0f, 3.0f};
-    if (arrlen(scene->cameras) > 0 && scene->activeCameraIndex >= 0 &&
-        scene->activeCameraIndex < arrlen(scene->cameras)) {
-        camPos = scene->cameras[scene->activeCameraIndex].Position;
-    }
-    Vec3 viewDir = V3Normalize(V3Sub(camPos, center));
-    if (!backfaceCulling && V3Dot(n, viewDir) < 0.0f) {
-        n = V3Neg(n);
-    }
-
-    Vec3 color = model->material.emissiveColor;
-    int lightCount = arrlen(scene->lights);
-    if (lightCount == 0) {
-        // Default headlight so models are clearly shaded even before lights are added
-        Vec3 defaultLightDir = V3Normalize((Vec3){0.4f, 0.7f, 0.8f});
-        float ndotl = MAX(0.0f, V3Dot(n, defaultLightDir));
-        Vec3 shaded = V3MulS(model->material.diffuseColor, 0.25f + 0.75f * ndotl);
-        color = V3Add(color, shaded);
-    } else {
-        for (int i = 0; i < lightCount; ++i) {
-            const LightSource *light = &scene->lights[i];
-            if (!light->enabled) {
-                continue;
-            }
-            Vec3 lightRgb = V3MulS(light->color.rgb, light->intensity);
-            if (light->type == LIGHT_AMBIENT) {
-                color = V3Add(color, V3Mul(lightRgb, model->material.ambientColor));
-            } else {
-                Vec3 lightDir = (light->type == LIGHT_POINT) ? V3Normalize(V3Sub(light->position, center))
-                                                             : V3Normalize(V3Neg(light->direction));
-                float ndotl = MAX(0.0f, V3Dot(n, lightDir));
-                if (ndotl > 0.0f) {
-                    Vec3 diff = V3Mul(V3MulS(lightRgb, ndotl), model->material.diffuseColor);
-                    color = V3Add(color, diff);
-
-                    Vec3 reflectDir = V3Sub(V3MulS(n, 2.0f * ndotl), lightDir);
-                    float rdotv = MAX(0.0f, V3Dot(reflectDir, viewDir));
-                    float shininess = MAX(1.0f, model->material.shininess);
-                    float specFactor = powf(rdotv, shininess);
-                    Vec3 spec = V3Mul(V3MulS(lightRgb, specFactor), model->material.specularColor);
-                    color = V3Add(color, spec);
-                }
-            }
-        }
-    }
-
-    return (Vec4){
-        CLAMP(color.r, 0.0f, 1.0f),
-        CLAMP(color.g, 0.0f, 1.0f),
-        CLAMP(color.b, 0.0f, 1.0f),
-        1.0f,
-    };
-}
-
-/**
  * Overwrites the color buffer with a grayscale visualization of the Z-buffer for debugging.
  * Maps finite depths across [minZ, maxZ] so nearer pixels appear brighter (1.0) and farther
  * pixels darker (0.0); unwritten background pixels (+INFINITY) render black.
@@ -336,6 +266,7 @@ void DrawModelsSolid(Scene *scene, Renderer *renderer) {
 
         Mat4 modelMat = m->modelTransform;
         Mat4 mvp = getModelTransform(renderer->viewProj, m);
+        ShadeContext shadeCtx = MakeShadeContext(scene, m, settings->backfaceCulling);
 
         for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
             TriangleFace *f = &m->faces[faceIndex];
@@ -369,7 +300,22 @@ void DrawModelsSolid(Scene *scene, Renderer *renderer) {
             Vec3 wA = M4MulV3(modelMat, a);
             Vec3 wB = M4MulV3(modelMat, b);
             Vec3 wC = M4MulV3(modelMat, c);
-            Vec4 faceColor = ComputeFlatFaceColor(scene, m, wA, wB, wC, settings->backfaceCulling);
+
+            Vec4 faceColor;
+            switch (m->shadingMode) {
+                case SHADING_GOURAUD:
+                    // TODO: compute per-vertex colors via ShadeGouraudVertex and interpolate across the triangle
+                    faceColor = ShadeFlat(&shadeCtx, wA, wB, wC);
+                    break;
+                case SHADING_PHONG:
+                    // TODO: interpolate world positions & normals across the triangle and call ShadePhongFragment per pixel
+                    faceColor = ShadeFlat(&shadeCtx, wA, wB, wC);
+                    break;
+                case SHADING_FLAT:
+                default:
+                    faceColor = ShadeFlat(&shadeCtx, wA, wB, wC);
+                    break;
+            }
 
             Vec3 s0 = ClipToScreen(clipped[0], renderer);
             for (int k = 1; k < clippedCount - 1; ++k) {

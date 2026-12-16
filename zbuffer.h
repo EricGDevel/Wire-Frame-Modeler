@@ -4,6 +4,7 @@
 #include "renderer.h"
 
 void ZBufferClear(Renderer *renderer);
+void PlotPixelZ(Renderer *renderer, int x, int y, float z, Vec4 color);
 void DrawModelsSolid(Scene *scene, Renderer *renderer);
 void VisualizeZBuffer(Renderer *renderer);
 
