@@ -21,6 +21,9 @@ ShadeContext MakeShadeContext(const Scene *scene, const Model *model, bool backf
 
 // Computes the lit color at a single world-space point (emissive + ambient + diffuse + specular)
 // across all enabled scene lights, or a soft default headlight when no lights are in the scene.
+// Ref: https://en.wikipedia.org/wiki/Phong_reflection_model
+// Ref: https://en.wikipedia.org/wiki/Lambertian_reflectance
+// Ref: https://learnopengl.com/Lighting/Basic-Lighting
 Vec4 ShadePoint(const ShadeContext *context, Vec3 point, Vec3 normal) {
     const Scene *scene = context->scene;
     const Model *model = context->model;

@@ -7,6 +7,7 @@
 #include "math.h"
 #include "stb_ds.h" // For dynamic arrays
 
+// Resets every pixel's stored depth to infinity before drawing a new frame.
 void ZBufferClear(Renderer *renderer) {
     if (renderer->zBuffer == NULL) {
         return;
@@ -17,16 +18,8 @@ void ZBufferClear(Renderer *renderer) {
     }
 }
 
-/**
- * Writes a single pixel if its NDC depth z in [-1, 1] is strictly closer (smaller) than the
- * current Z-buffer entry at (x, y).
- *
- * Algorithm: Z-buffering (depth-buffer hidden surface removal, Catmull 1974).
- *
- * References:
- * - https://en.wikipedia.org/wiki/Z-buffering
- * - https://www.scratchapixel.com/lessons/3d-basic-rendering/rasterization-practical-implementation/visibility-problem-depth-buffer-depth-interpolation.html
- */
+// Draws a pixel at (x, y) only if its depth z (in [-1, 1]) is closer than what is already in the Z-buffer.
+// Ref: https://en.wikipedia.org/wiki/Z-buffering
 void PlotPixelZ(Renderer *renderer, int x, int y, float z, Vec4 color) {
     int width = renderer->settings->width;
     int height = renderer->settings->height;
@@ -46,17 +39,10 @@ void PlotPixelZ(Renderer *renderer, int x, int y, float z, Vec4 color) {
     }
 }
 
-/**
- * Tests whether all three homogeneous clip-space vertices lie completely outside any single
- * frustum boundary plane (-w <= x, y, z <= w).
- *
- * Algorithm: Homogeneous clip-space trivial rejection (6-plane view frustum culling).
- *
- * References:
- * - https://en.wikipedia.org/wiki/Viewing_frustum
- * - https://www.songho.ca/opengl/gl_projectionmatrix.html
- */
-static bool IsTriangleOutsideFrustum(Vec4 a, Vec4 b, Vec4 c) {
+// Returns true if all 3 corners lie completely outside the same side of the camera's view (-w..w).
+// Ref: https://en.wikipedia.org/wiki/Viewing_frustum
+// Ref: https://www.songho.ca/opengl/gl_projectionmatrix.html
+static bool IsTriangleOutsideView(Vec4 a, Vec4 b, Vec4 c) {
     if (a.x < -a.w && b.x < -b.w && c.x < -c.w) return true;
     if (a.x >  a.w && b.x >  b.w && c.x >  c.w) return true;
     if (a.y < -a.w && b.y < -b.w && c.y < -c.w) return true;
@@ -66,160 +52,128 @@ static bool IsTriangleOutsideFrustum(Vec4 a, Vec4 b, Vec4 c) {
     return false;
 }
 
-/**
- * Clips a homogeneous clip-space triangle (a, b, c) against the near plane (z + w >= 0),
- * preventing division by zero or sign inversion when vertices lie behind the camera.
- * Writes 0, 3, or 4 convex polygon vertices into outVerts and returns the vertex count.
- *
- * Algorithm: Sutherland-Hodgman polygon clipping in 4D homogeneous clip space (Blinn & Newell 1978).
- *
- * References:
- * - https://en.wikipedia.org/wiki/Sutherland%E2%80%93Hodgman_algorithm
- * - https://fabiensanglard.net/polygon_codec/clippingdocument/Clipping.pdf
- */
-static int ClipTriangleNearPlane(Vec4 a, Vec4 b, Vec4 c, Vec4 outVerts[4]) {
-    Vec4 inVerts[3] = {a, b, c};
-    int outCount = 0;
+// Cuts off any part of triangle (a, b, c) behind the camera's near plane (z + w >= 0) so we never divide by zero.
+// Writes 0, 3, or 4 corners into out and returns how many were written.
+// Ref: https://en.wikipedia.org/wiki/Sutherland%E2%80%93Hodgman_algorithm
+// Ref: https://fabiensanglard.net/polygon_codec/clippingdocument/Clipping.pdf
+static int ClipTriangleNearPlane(Vec4 a, Vec4 b, Vec4 c, Vec4 out[4]) {
+    Vec4 corners[3] = {a, b, c};
+    int count = 0;
 
     for (int i = 0; i < 3; ++i) {
-        Vec4 curr = inVerts[i];
-        Vec4 next = inVerts[(i + 1) % 3];
-        float dCurr = curr.z + curr.w;
-        float dNext = next.z + next.w;
-        bool currIn = (dCurr >= 0.0f);
-        bool nextIn = (dNext >= 0.0f);
+        Vec4 curr = corners[i];
+        Vec4 next = corners[(i + 1) % 3];
+        float distCurr = curr.z + curr.w;
+        float distNext = next.z + next.w;
+        bool currInside = (distCurr >= 0.0f);
+        bool nextInside = (distNext >= 0.0f);
 
-        if (currIn) {
-            outVerts[outCount++] = curr;
+        if (currInside) {
+            out[count++] = curr;
         }
-        if (currIn != nextIn) {
-            float denom = dCurr - dNext;
-            if (fabsf(denom) > EPSILON) {
-                float t = dCurr / denom;
-                outVerts[outCount++] = V4Lerp(curr, t, next);
+        if (currInside != nextInside) {
+            float diff = distCurr - distNext;
+            if (fabsf(diff) > EPSILON) {
+                float t = distCurr / diff;
+                out[count++] = V4Lerp(curr, t, next);
             }
         }
     }
-    return outCount;
+    return count;
 }
 
-/**
- * Rasterizes a single horizontal scanline span at row y between edge intersections (xA, zA)
- * and (xB, zB), testing and updating the Z-buffer at each covered pixel center (x + 0.5).
- *
- * Algorithm: Incremental scanline span rasterization with top-left fill convention
- * (ceil(x - 0.5) pixel-center coverage) and linear NDC depth stepping (dz/dx).
- *
- * References:
- * - https://learn.microsoft.com/en-us/windows/win32/direct3d11/d3d10-graphics-programming-guide-rasterizer-stage-rules
- * - https://www.scratchapixel.com/lessons/3d-basic-rendering/rasterization-practical-implementation/rasterization-stage.html
- */
-static void RasterizeSpanZ(Renderer *renderer, int y, float xA, float zA, float xB, float zB, Vec4 color) {
-    if (xA > xB) {
-        float tx = xA; xA = xB; xB = tx;
-        float tz = zA; zA = zB; zB = tz;
+// Draws one horizontal row of pixels at row y between leftX and rightX, stepping depth z across the row.
+// Ref: https://learn.microsoft.com/en-us/windows/win32/direct3d11/d3d10-graphics-programming-guide-rasterizer-stage-rules
+// Ref: https://www.scratchapixel.com/lessons/3d-basic-rendering/rasterization-practical-implementation/rasterization-stage.html
+static void DrawHorizontalSpan(Renderer *renderer, int y, float leftX, float leftZ, float rightX, float rightZ,
+                               Vec4 color) {
+    if (leftX > rightX) {
+        float tmpX = leftX; leftX = rightX; rightX = tmpX;
+        float tmpZ = leftZ; leftZ = rightZ; rightZ = tmpZ;
     }
 
     int width = renderer->settings->width;
-    int xStart = (int)ceilf(xA - 0.5f);
-    int xEnd = (int)ceilf(xB - 0.5f) - 1;
+    int xStart = (int)ceilf(leftX - 0.5f);
+    int xEnd = (int)ceilf(rightX - 0.5f) - 1;
     if (xStart < 0) xStart = 0;
     if (xEnd >= width) xEnd = width - 1;
     if (xStart > xEnd) {
         return;
     }
 
-    float spanWidth = xB - xA;
-    float dzdx = (spanWidth > 1e-6f) ? ((zB - zA) / spanWidth) : 0.0f;
-    float z = zA + (((float)xStart + 0.5f) - xA) * dzdx;
+    float dx = rightX - leftX;
+    float zStep = (dx > 1e-6f) ? ((rightZ - leftZ) / dx) : 0.0f;
+    float z = leftZ + (((float)xStart + 0.5f) - leftX) * zStep;
 
     for (int x = xStart; x <= xEnd; ++x) {
         PlotPixelZ(renderer, x, y, z, color);
-        z += dzdx;
+        z += zStep;
     }
 }
 
-/**
- * Rasterizes a screen-space triangle (v0, v1, v2) into the color and Z-buffers.
- * Performs optional backface culling via 2D signed area, sorts vertices by Y, and walks
- * the long edge against the lower/upper short edges scanline by scanline. Linear interpolation
- * of NDC z in screen space is exact under perspective projection because z_ndc is affine in 1/z_view.
- *
- * Algorithm: Scanline triangle rasterization (split-triangle edge walking) with 2D cross-product
- * backface culling and Z-buffer hidden surface removal.
- *
- * References:
- * - https://en.wikipedia.org/wiki/Scanline_rendering
- * - https://en.wikipedia.org/wiki/Back-face_culling
- * - https://www.scratchapixel.com/lessons/3d-basic-rendering/rasterization-practical-implementation/visibility-problem-depth-buffer-depth-interpolation.html
- */
-static void RasterizeTriangleZ(Renderer *renderer, Vec3 v0, Vec3 v1, Vec3 v2, Vec4 color) {
-    float area2 = (v1.x - v0.x) * (v2.y - v0.y) - (v2.x - v0.x) * (v1.y - v0.y);
+// Fills a screen-space triangle (v0, v1, v2) row by row using the Z-buffer.
+// Ref: https://en.wikipedia.org/wiki/Scanline_rendering
+// Ref: https://en.wikipedia.org/wiki/Back-face_culling
+// Ref: https://www.scratchapixel.com/lessons/3d-basic-rendering/rasterization-practical-implementation/visibility-problem-depth-buffer-depth-interpolation.html
+static void DrawTriangleZ(Renderer *renderer, Vec3 v0, Vec3 v1, Vec3 v2, Vec4 color) {
+    float signedArea = (v1.x - v0.x) * (v2.y - v0.y) - (v2.x - v0.x) * (v1.y - v0.y);
     if (renderer->settings->backfaceCulling) {
-        if (area2 <= 0.0f) {
+        if (signedArea <= 0.0f) {
             return;
         }
-    } else if (fabsf(area2) < 1e-6f) {
+    } else if (fabsf(signedArea) < 1e-6f) {
         return;
     }
 
-    // Sort vertices by y ascending: v0.y <= v1.y <= v2.y
+    // Sort corners from top to bottom: v0.y <= v1.y <= v2.y
     if (v0.y > v1.y) { Vec3 tmp = v0; v0 = v1; v1 = tmp; }
     if (v1.y > v2.y) { Vec3 tmp = v1; v1 = v2; v2 = tmp; }
     if (v0.y > v1.y) { Vec3 tmp = v0; v0 = v1; v1 = tmp; }
 
-    float dyLong = v2.y - v0.y;
-    if (dyLong < 1e-6f) {
+    float totalHeight = v2.y - v0.y;
+    if (totalHeight < 1e-6f) {
         return;
     }
 
     int height = renderer->settings->height;
-    int yMin = (int)ceilf(v0.y - 0.5f);
-    int yMax = (int)ceilf(v2.y - 0.5f) - 1;
-    if (yMin < 0) yMin = 0;
-    if (yMax >= height) yMax = height - 1;
-    if (yMin > yMax) {
+    int yStart = (int)ceilf(v0.y - 0.5f);
+    int yEnd = (int)ceilf(v2.y - 0.5f) - 1;
+    if (yStart < 0) yStart = 0;
+    if (yEnd >= height) yEnd = height - 1;
+    if (yStart > yEnd) {
         return;
     }
 
-    float dyLower = v1.y - v0.y;
-    float dyUpper = v2.y - v1.y;
+    float topHeight = v1.y - v0.y;
+    float bottomHeight = v2.y - v1.y;
 
-    for (int y = yMin; y <= yMax; ++y) {
-        float yc = (float)y + 0.5f;
-        float tLong = (yc - v0.y) / dyLong;
-        Vec3 pLong = V3Lerp(v0, tLong, v2);
+    for (int y = yStart; y <= yEnd; ++y) {
+        float rowY = (float)y + 0.5f;
+        float tLong = (rowY - v0.y) / totalHeight;
+        Vec3 longEdge = V3Lerp(v0, tLong, v2);
 
-        Vec3 pShort;
-        if (yc < v1.y) {
-            if (dyLower < 1e-6f) {
+        Vec3 shortEdge;
+        if (rowY < v1.y) {
+            if (topHeight < 1e-6f) {
                 continue;
             }
-            float tShort = (yc - v0.y) / dyLower;
-            pShort = V3Lerp(v0, tShort, v1);
+            float tShort = (rowY - v0.y) / topHeight;
+            shortEdge = V3Lerp(v0, tShort, v1);
         } else {
-            if (dyUpper < 1e-6f) {
+            if (bottomHeight < 1e-6f) {
                 continue;
             }
-            float tShort = (yc - v1.y) / dyUpper;
-            pShort = V3Lerp(v1, tShort, v2);
+            float tShort = (rowY - v1.y) / bottomHeight;
+            shortEdge = V3Lerp(v1, tShort, v2);
         }
 
-        RasterizeSpanZ(renderer, y, pLong.x, pLong.z, pShort.x, pShort.z, color);
+        DrawHorizontalSpan(renderer, y, longEdge.x, longEdge.z, shortEdge.x, shortEdge.z, color);
     }
 }
 
-/**
- * Overwrites the color buffer with a grayscale visualization of the Z-buffer for debugging.
- * Maps finite depths across [minZ, maxZ] so nearer pixels appear brighter (1.0) and farther
- * pixels darker (0.0); unwritten background pixels (+INFINITY) render black.
- *
- * Algorithm: Min-max contrast normalization of the NDC depth buffer.
- *
- * References:
- * - https://en.wikipedia.org/wiki/Depth_map
- * - https://learnopengl.com/Advanced-OpenGL/Depth-testing
- */
+// Replaces the screen with a grayscale depth map (closer = brighter, farther = darker, background = black).
+// Ref: https://en.wikipedia.org/wiki/Depth_map
+// Ref: https://learnopengl.com/Advanced-OpenGL/Depth-testing
 void VisualizeZBuffer(Renderer *renderer) {
     if (renderer->zBuffer == NULL) {
         return;
@@ -241,9 +195,9 @@ void VisualizeZBuffer(Renderer *renderer) {
         if (!isfinite(z)) {
             renderer->pixels[i] = (Vec4){0.0f, 0.0f, 0.0f, 1.0f};
         } else {
-            float norm = (range > 1e-5f) ? ((z - minZ) / range) : ((z + 1.0f) * 0.5f);
-            float intensity = 1.0f - CLAMP(norm, 0.0f, 1.0f);
-            renderer->pixels[i] = (Vec4){intensity, intensity, intensity, 1.0f};
+            float t = (range > 1e-5f) ? ((z - minZ) / range) : ((z + 1.0f) * 0.5f);
+            float brightness = 1.0f - CLAMP(t, 0.0f, 1.0f);
+            renderer->pixels[i] = (Vec4){brightness, brightness, brightness, 1.0f};
         }
     }
 }
@@ -254,15 +208,15 @@ void DrawModelsSolid(Scene *scene, Renderer *renderer) {
         return;
     }
 
-    int modelLength = arrlen(scene->models);
-    for (int modelIndex = 0; modelIndex < modelLength; modelIndex++) {
+    int modelCount = arrlen(scene->models);
+    for (int modelIndex = 0; modelIndex < modelCount; modelIndex++) {
         Model *m = &scene->models[modelIndex];
         if (m->hidden) {
             continue;
         }
 
-        Mat4 mvp = getModelTransform(renderer->viewProj, m);
-        ShadeContext shadeCtx = MakeShadeContext(scene, m, settings->backfaceCulling);
+        Mat4 modelToClip = getModelTransform(renderer->viewProj, m);
+        ShadeContext shadeContext = MakeShadeContext(scene, m, settings->backfaceCulling);
 
         for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
             TriangleFace *f = &m->faces[faceIndex];
@@ -271,11 +225,11 @@ void DrawModelsSolid(Scene *scene, Renderer *renderer) {
                 continue;
             }
 
-            Vec4 aClip = M4MulV4(mvp, V3toV4(a));
-            Vec4 bClip = M4MulV4(mvp, V3toV4(b));
-            Vec4 cClip = M4MulV4(mvp, V3toV4(c));
+            Vec4 aClip = M4MulV4(modelToClip, V3toV4(a));
+            Vec4 bClip = M4MulV4(modelToClip, V3toV4(b));
+            Vec4 cClip = M4MulV4(modelToClip, V3toV4(c));
 
-            if (IsTriangleOutsideFrustum(aClip, bClip, cClip)) {
+            if (IsTriangleOutsideView(aClip, bClip, cClip)) {
                 continue;
             }
 
@@ -289,26 +243,31 @@ void DrawModelsSolid(Scene *scene, Renderer *renderer) {
             TransformFaceToWorld(m, a, b, c, &wA, &wB, &wC);
 
             Vec4 faceColor;
+            Vec3 wNA, wNB, wNC;
+            if (!GetFaceWorldNormals(m, f, &wNA, &wNB, &wNC)) {
+                // Fall back to using face normal
+                wNA = wNB = wNC = CalcFaceNormal(wA, wB, wC);
+            }
             switch (m->shadingMode) {
                 case SHADING_GOURAUD:
                     // TODO: compute a color at each corner via ShadeGouraudVertex and blend it across the triangle
-                    faceColor = ShadeFlat(&shadeCtx, wA, wB, wC);
+                    faceColor = ShadeFlat(&shadeContext, wA, wB, wC);
                     break;
                 case SHADING_PHONG:
                     // TODO: blend world positions & normals across the triangle and call ShadePhongPixel at each pixel
-                    faceColor = ShadeFlat(&shadeCtx, wA, wB, wC);
+                    faceColor = ShadeFlat(&shadeContext, wA, wB, wC);
                     break;
                 case SHADING_FLAT:
                 default:
-                    faceColor = ShadeFlat(&shadeCtx, wA, wB, wC);
+                    faceColor = ShadeFlat(&shadeContext, wA, wB, wC);
                     break;
             }
 
-            Vec3 s0 = ClipToScreen(clipped[0], renderer);
+            Vec3 screen0 = ClipToScreen(clipped[0], renderer);
             for (int k = 1; k < clippedCount - 1; ++k) {
-                Vec3 s1 = ClipToScreen(clipped[k], renderer);
-                Vec3 s2 = ClipToScreen(clipped[k + 1], renderer);
-                RasterizeTriangleZ(renderer, s0, s1, s2, faceColor);
+                Vec3 screen1 = ClipToScreen(clipped[k], renderer);
+                Vec3 screen2 = ClipToScreen(clipped[k + 1], renderer);
+                DrawTriangleZ(renderer, screen0, screen1, screen2, faceColor);
             }
         }
     }
