@@ -323,6 +323,16 @@ static void TestClipToNDCAndDrawNDCLine(void) {
     EXPECT_VEC3("NDCToScreen(ClipToNDC(v)) matches ClipToScreen(v)", NDCToScreen(ndc, &renderer),
                 ClipToScreen(clipPt, &renderer));
 
+    // NDCToScreen respects scaleWithWindow and pixelsPerUnit
+    settings.scaleWithWindow = true;
+    EXPECT_VEC3("NDCToScreen (scaleWithWindow=true) uses min(w,h)/2",
+                NDCToScreen((Vec3){1.0f, -0.5f, 0.25f}, &renderer), ((Vec3){200.0f, 50.0f, 0.25f}));
+    settings.scaleWithWindow = false;
+    settings.pixelsPerUnit = 40.0f;
+    EXPECT_VEC3("NDCToScreen (scaleWithWindow=false) uses pixelsPerUnit",
+                NDCToScreen((Vec3){1.0f, -0.5f, 0.25f}, &renderer), ((Vec3){140.0f, 80.0f, 0.25f}));
+    settings.scaleWithWindow = true;
+
     // DrawNDCLine draws directly from post-w-divide NDC coordinates
     DrawNDCLine(&renderer, (Vec3){-0.1f, 0.0f, 0.0f}, (Vec3){0.1f, 0.0f, 0.0f}, white);
     EXPECT_TRUE("DrawNDCLine draws pixels from NDC endpoints", CountPixelsWithColor(&renderer, white) > 0);

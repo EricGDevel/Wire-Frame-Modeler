@@ -4,6 +4,7 @@
 #include "math.h"
 #include "renderer.h"
 
+float NDCToWorldDepth(float zNdc, const Camera *cam);
 Vec4 fog(Renderer *renderer, int idx, Vec4 modelColor);
 
 #endif // EFFECTS_HEADER
