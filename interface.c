@@ -258,9 +258,9 @@ static void InitGuiTheme(void) {
     if (initialized) {
         return;
     }
-    GuiSetStyle(DEFAULT, BACKGROUND_COLOR, 0xf2f4f7ff);
-    GuiSetStyle(DEFAULT, BASE_COLOR_NORMAL, 0xe4e8eeff);
-    GuiSetStyle(DEFAULT, BORDER_COLOR_NORMAL, 0xb8c2ceff);
+    GuiSetStyle(DEFAULT, BACKGROUND_COLOR, 0xf6f1e7ff);
+    GuiSetStyle(DEFAULT, BASE_COLOR_NORMAL, 0xebe4d8ff);
+    GuiSetStyle(DEFAULT, BORDER_COLOR_NORMAL, 0xc5bcb0ff);
     GuiSetStyle(DEFAULT, TEXT_COLOR_NORMAL, 0x2e3440ff);
     GuiSetStyle(DEFAULT, BASE_COLOR_FOCUSED, 0xd4e2ecff);
     GuiSetStyle(DEFAULT, BORDER_COLOR_FOCUSED, 0x7b9bb8ff);
