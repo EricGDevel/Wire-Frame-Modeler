@@ -397,6 +397,32 @@ static void TestFaceLookupAndWorldTransformHelpers(void) {
     FreeModel(&m);
 }
 
+static void TestModelScaleTransform(void) {
+    Model m = {};
+    m.position = (Vec3){0.0f, 0.0f, 0.0f};
+    m.rotation = (Vec3){0.0f, 0.0f, 0.0f};
+
+    // 1. Uniform scale (2, 2, 2)
+    m.scale = (Vec3){2.0f, 2.0f, 2.0f};
+    m.modelTransform = CalcModelTransform(&m);
+    EXPECT_VEC3("Model scale: uniform (2,2,2) on (1,2,3)", M4MulV3(m.modelTransform, (Vec3){1, 2, 3}),
+                ((Vec3){2, 4, 6}));
+
+    // 2. Non-uniform scale (2, 3, 4)
+    m.scale = (Vec3){2.0f, 3.0f, 4.0f};
+    m.modelTransform = CalcModelTransform(&m);
+    EXPECT_VEC3("Model scale: non-uniform (2,3,4) on (1,1,1)", M4MulV3(m.modelTransform, (Vec3){1, 1, 1}),
+                ((Vec3){2, 3, 4}));
+
+    // 3. Combined T * R * S: scale (2,1,1), rotate +90 deg Y, translate (5,0,0) on (1,0,0) -> (5, 0, -2)
+    m.scale = (Vec3){2.0f, 1.0f, 1.0f};
+    m.rotation = (Vec3){0.0f, PI * 0.5f, 0.0f};
+    m.position = (Vec3){5.0f, 0.0f, 0.0f};
+    m.modelTransform = CalcModelTransform(&m);
+    EXPECT_VEC3("Model scale: T*R*S order on (1,0,0) -> (5,0,-2)", M4MulV3(m.modelTransform, (Vec3){1, 0, 0}),
+                ((Vec3){5.0f, 0.0f, -2.0f}));
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR); // Silence expected OBJ loader warnings during edge-case tests
     PrintSuiteHeader("Running Model & OBJ Loader Unit Tests");
@@ -415,6 +441,7 @@ int main(void) {
     TestCalcFaceNormal();
     TestCalcFaceCenter();
     TestFaceLookupAndWorldTransformHelpers();
+    TestModelScaleTransform();
 
     return TestSummary();
 }

@@ -222,7 +222,8 @@ static void updateBoundsVectors(Vec3 *v, Vec3 *min, Vec3 *max) {
 Mat4 CalcModelTransform(Model *m) {
     Mat4 pos = M4Translate(m->position);
     Mat4 rotate = GetRotationM4(m->rotation);
-    return M4MulM4(pos, rotate);
+    Mat4 scale = M4Scale(m->scale.x, m->scale.y, m->scale.z);
+    return M4MulM4(M4MulM4(pos, rotate), scale);
 }
 
 Vec3 CalcFaceNormal(Vec3 a, Vec3 b, Vec3 c) {
