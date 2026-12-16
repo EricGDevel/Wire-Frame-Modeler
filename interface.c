@@ -296,6 +296,7 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
     static FileDialogOperaion fileDialogOperation = -1;
 
     static Vec4 *colorPickerValue = NULL;
+    static Vec3 *colorPickerValue3 = NULL;
     static int colorPickerX = 0, colorPickerY = 0;
 
     static int activeBoxId = -1;
@@ -308,7 +309,7 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
     int iconButtonSize = 24;
     Rectangle uiRect = (Rectangle){uiLeft, uiTop, uiWidth, uiHeight};
 
-    if (fileDialogState.windowActive || colorPickerValue != NULL) {
+    if (fileDialogState.windowActive || colorPickerValue != NULL || colorPickerValue3 != NULL) {
         GuiLock();
     }
     if (!GuiIsLocked()) { // General keyboard & mouse controls
@@ -584,6 +585,7 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
 
             if (GuiButton(rect, GuiIconText(ICON_COLOR_BUCKET, NULL))) {
                 colorPickerValue = &settings->backgroundColor;
+                colorPickerValue3 = NULL;
                 colorPickerX = left + 8;
                 colorPickerY = uiTop + 8;
             }
@@ -599,6 +601,7 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
 
             if (GuiButton(rect, GuiIconText(ICON_BRUSH_CLASSIC, NULL))) {
                 colorPickerValue = &settings->wireframeColor;
+                colorPickerValue3 = NULL;
                 colorPickerX = left + 8;
                 colorPickerY = uiTop + 8;
             }
@@ -795,15 +798,74 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
                     [SHADING_GOURAUD] = "Gouraud",
                     [SHADING_PHONG] = "Phong",
                 };
-                int mode = (activeModel->shadingMode >= 0 && activeModel->shadingMode < SHADING_MODE_COUNT)
-                    ? activeModel->shadingMode
-                    : SHADING_FLAT;
-                Rectangle modeRect = (Rectangle){left, uiTop, 84, 16};
-                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), modeRect)) {
-                    tooltip = "Click to cycle Flat / Gouraud / Phong shading";
+                static const char *shadingTips[SHADING_MODE_COUNT] = {
+                    [SHADING_FLAT] = "Flat shading (per-face lighting)",
+                    [SHADING_GOURAUD] = "Gouraud shading (per-vertex lighting)",
+                    [SHADING_PHONG] = "Phong shading (per-pixel lighting)",
+                };
+                for (int m = 0; m < SHADING_MODE_COUNT; ++m) {
+                    Rectangle modeRect = (Rectangle){left, uiTop, 64, 16};
+                    bool isSelected = (activeModel->shadingMode == (ShadingMode)m);
+                    bool toggled = isSelected;
+                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), modeRect)) {
+                        tooltip = shadingTips[m];
+                    }
+                    GuiToggle(modeRect, shadingNames[m], &toggled);
+                    if (toggled && !isSelected) {
+                        activeModel->shadingMode = (ShadingMode)m;
+                    }
+                    left += modeRect.width + 4;
                 }
-                if (GuiButton(modeRect, shadingNames[mode])) {
-                    activeModel->shadingMode = (ShadingMode)((mode + 1) % SHADING_MODE_COUNT);
+                uiTop += rowHeight;
+            }
+            { // Material colors & shininess row
+                float left = uiLeft + margin;
+                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
+                GuiDrawText("material: ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+                left += rect.width + 2;
+
+                Vec3 *matColors[] = {
+                    &activeModel->material.ambientColor,
+                    &activeModel->material.emissiveColor,
+                    &activeModel->material.diffuseColor,
+                    &activeModel->material.specularColor,
+                };
+                const char *matLabels[] = {"A", "E", "D", "S"};
+                const char *matTips[] = {
+                    "Material Ambient Color",
+                    "Material Emissive Color",
+                    "Material Diffuse Color",
+                    "Material Specular Color",
+                };
+                for (int i = 0; i < 4; ++i) {
+                    Rectangle lblRect = (Rectangle){left, uiTop, 10, 16};
+                    GuiDrawText(matLabels[i], lblRect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+                    left += lblRect.width + 1;
+
+                    Rectangle swatchRect = (Rectangle){left, uiTop, 18, 16};
+                    left += swatchRect.width + 6;
+                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), swatchRect)) {
+                        tooltip = matTips[i];
+                    }
+                    if (GuiButton(swatchRect, NULL) && activeModel != &dummyModel) {
+                        colorPickerValue = NULL;
+                        colorPickerValue3 = matColors[i];
+                        colorPickerX = (int)left + 8;
+                        colorPickerY = uiTop + 8;
+                    }
+                    Vec4 preview = {matColors[i]->r, matColors[i]->g, matColors[i]->b, 1.0f};
+                    GuiDrawRectangle((Rectangle){swatchRect.x + 2, swatchRect.y + 2, swatchRect.width - 4,
+                                                 swatchRect.height - 4},
+                                     1, GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)), ColorFromV4(preview));
+                }
+
+                Rectangle shineLabel = (Rectangle){left, uiTop, 38, 16};
+                GuiDrawText("shine:", shineLabel, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+                left += shineLabel.width + 2;
+                BOX_FLOAT_CLAMP0(&activeModel->material.shininess, &left, uiTop,
+                                 "Material Shininess (Phong specular exponent, >= 1)");
+                if (activeModel->material.shininess < 1.0f) {
+                    activeModel->material.shininess = 1.0f;
                 }
                 uiTop += rowHeight;
             }
@@ -1325,6 +1387,7 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
                 }
                 if (GuiButton(rect, NULL)) {
                     colorPickerValue = colorPtrs[i];
+                    colorPickerValue3 = NULL;
                     colorPickerX = (int)left + 8;
                     colorPickerY = uiTop + 8;
                 }
@@ -1355,6 +1418,7 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
             }
             if (GuiButton(fogColorRect, NULL)) {
                 colorPickerValue = &settings->fogColor;
+                colorPickerValue3 = NULL;
                 colorPickerX = (int)left + 8;
                 colorPickerY = uiTop + 8;
             }
@@ -1468,6 +1532,7 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
                 }
                 if (GuiButton(colRect, NULL)) {
                     colorPickerValue = &activeLight->color;
+                    colorPickerValue3 = NULL;
                     colorPickerX = (int)left + 8;
                     colorPickerY = uiTop + 8;
                 }
@@ -1615,20 +1680,23 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
         Tooltip(tooltip, mouse.x, mouse.y);
     }
 
-    if (colorPickerValue != NULL) {
+    if (colorPickerValue != NULL || colorPickerValue3 != NULL) {
         int padding = GuiGetStyle(COLORPICKER, HUEBAR_PADDING) + GuiGetStyle(COLORPICKER, HUEBAR_WIDTH);
         int size = 100;
+        int extraH = (colorPickerValue != NULL) ? padding : 0;
         int x = MIN(MAX(0, colorPickerX - size / 2), settings->width - size - padding);
-        int y = MIN(MAX(0, colorPickerY - size / 2), settings->height - size - padding);
+        int y = MIN(MAX(0, colorPickerY - size / 2), settings->height - size - extraH);
         Rectangle rect = (Rectangle){x, y, size, size};
-        Rectangle bounds = (Rectangle){x, y, size + padding, size + padding};
+        Rectangle bounds = (Rectangle){x, y, size + padding, size + extraH};
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !CheckCollisionPointRec(GetMousePosition(), bounds)) {
             colorPickerValue = NULL;
+            colorPickerValue3 = NULL;
         } else {
             GuiDrawRectangle(bounds, 1, GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)),
                              GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_NORMAL)));
             static float hue = 0.f;
-            Vector3 hsv = ConvertRGBtoHSV((Vector3){colorPickerValue->r, colorPickerValue->g, colorPickerValue->b});
+            Vec3 curRgb = (colorPickerValue != NULL) ? colorPickerValue->rgb : *colorPickerValue3;
+            Vector3 hsv = ConvertRGBtoHSV((Vector3){curRgb.r, curRgb.g, curRgb.b});
             GuiColorPanelHSV(rect, NULL, &hsv);
             if (hsv.y > 0.f && hsv.z > 0.f) {
                 hue = hsv.y;
@@ -1638,13 +1706,20 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
 
             Rectangle rectHue = {(float)rect.x + rect.width + GuiGetStyle(COLORPICKER, HUEBAR_PADDING), (float)rect.y,
                                  (float)GuiGetStyle(COLORPICKER, HUEBAR_WIDTH), (float)rect.height};
-            Rectangle rectAlpha = {rect.x, rect.y + rect.height + GuiGetStyle(COLORPICKER, HUEBAR_PADDING), rect.width,
-                                   GuiGetStyle(COLORPICKER, HUEBAR_WIDTH)};
-
             GuiColorBarHue(rectHue, NULL, &hsv.x);
-            GuiColorBarAlpha(rectAlpha, NULL, &colorPickerValue->a);
+
+            if (colorPickerValue != NULL) {
+                Rectangle rectAlpha = {rect.x, rect.y + rect.height + GuiGetStyle(COLORPICKER, HUEBAR_PADDING),
+                                       rect.width, GuiGetStyle(COLORPICKER, HUEBAR_WIDTH)};
+                GuiColorBarAlpha(rectAlpha, NULL, &colorPickerValue->a);
+            }
+
             Vector3 rgb = ConvertHSVtoRGB(hsv);
-            colorPickerValue->rgb = (Vec3){rgb.x, rgb.y, rgb.z};
+            if (colorPickerValue != NULL) {
+                colorPickerValue->rgb = (Vec3){rgb.x, rgb.y, rgb.z};
+            } else {
+                *colorPickerValue3 = (Vec3){rgb.x, rgb.y, rgb.z};
+            }
         }
     }
 
