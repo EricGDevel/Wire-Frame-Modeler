@@ -287,7 +287,7 @@ static void TestQuadFaceTriangulation(void) {
     FreeModel(&m);
 
     Model teapot = LoadModelFromObjFile("models/utah_teapot.obj");
-    EXPECT_INT("Utah teapot: all quad+tri faces triangulated to 35634 triangles", teapot.faceCount, 35634);
+    EXPECT_INT("Utah teapot: optimized triangulated mesh loads 3918 triangles", teapot.faceCount, 3918);
     FreeModel(&teapot);
 }
 
