@@ -309,51 +309,65 @@ static void TestFogEffect(void) {
     const int W = 200, H = 200;
     Renderer renderer = MakeZTestRenderer(&settings, W, H);
     settings.fogColor = (Vec4){0.2f, 0.4f, 0.8f, 1.0f};
-    settings.fogNear = 0.0f;
-    settings.fogFar = 1.0f;
+    settings.fogNear = 2.0f;
+    settings.fogFar = 4.0f;
 
+    Camera orthoCam = MakeDefaultCamera();
+    orthoCam.pType = PTOrthographic;
+    orthoCam.zNear = 1.0f;
+    orthoCam.zFar = 5.0f;
+
+    Camera perspCam = MakeDefaultCamera(); // zNear=0.1, zFar=100.0, PTPerspective
+
+    // 0. NDCToWorldDepth conversion (ortho and perspective)
+    EXPECT_FLOAT("NDCToWorldDepth (ortho): -1 -> zNear", NDCToWorldDepth(-1.0f, &orthoCam), 1.0f);
+    EXPECT_FLOAT("NDCToWorldDepth (ortho):  0 -> midpoint", NDCToWorldDepth(0.0f, &orthoCam), 3.0f);
+    EXPECT_FLOAT("NDCToWorldDepth (ortho): +1 -> zFar", NDCToWorldDepth(1.0f, &orthoCam), 5.0f);
+
+    EXPECT_FLOAT("NDCToWorldDepth (persp): -1 -> zNear", NDCToWorldDepth(-1.0f, &perspCam), perspCam.zNear);
+    EXPECT_FLOAT("NDCToWorldDepth (persp): +1 -> zFar", NDCToWorldDepth(1.0f, &perspCam), perspCam.zFar);
+    {
+        Mat4 vp = getCameraViewProj(&perspCam, &renderer);
+        Vec3 ndcAtOrigin = ClipToNDC(M4MulV4(vp, V3toV4((Vec3){0.0f, 0.0f, 0.0f}))); // distance 3.0 from (0,0,3)
+        EXPECT_FLOAT("NDCToWorldDepth (persp): origin at dist 3.0 recovers 3.0",
+                     NDCToWorldDepth(ndcAtOrigin.z, &perspCam), 3.0f);
+    }
+
+    renderer.activeCamera = &orthoCam;
     Vec4 red = (Vec4){1.0f, 0.0f, 0.0f, 1.0f};
 
     // 1. Disabled: returns modelColor unchanged even past fogFar
     settings.enableFog = false;
-    renderer.zBuffer[0] = 0.9f;
+    renderer.zBuffer[0] = 1.0f; // world depth 5.0 >= fogFar (4.0)
     EXPECT_VEC4("Fog: disabled returns modelColor unchanged", fog(&renderer, 0, red), red);
 
-    // 2. Enabled: depth <= fogNear -> modelColor
+    // 2. Enabled: world depth <= fogNear -> modelColor (ndc -0.5 -> world depth 2.0)
     settings.enableFog = true;
-    renderer.zBuffer[0] = -0.2f;
+    renderer.zBuffer[0] = -0.5f;
     EXPECT_VEC4("Fog: depth <= fogNear returns modelColor", fog(&renderer, 0, red), red);
 
-    // 3. Enabled: depth >= fogFar -> fogColor
-    renderer.zBuffer[0] = 1.0f;
+    // 3. Enabled: world depth >= fogFar -> fogColor (ndc +0.5 -> world depth 4.0)
+    renderer.zBuffer[0] = 0.5f;
     EXPECT_VEC4("Fog: depth >= fogFar returns fogColor", fog(&renderer, 0, red), settings.fogColor);
 
-    // 4. Enabled: midpoint depth -> 50/50 blend
-    renderer.zBuffer[0] = 0.5f;
+    // 4. Enabled: midpoint world depth (ndc 0.0 -> world depth 3.0) -> 50/50 blend
+    renderer.zBuffer[0] = 0.0f;
     EXPECT_VEC4("Fog: midpoint depth blends 50/50", fog(&renderer, 0, red),
                 ((Vec4){0.6f, 0.2f, 0.4f, 1.0f}));
 
-    // 5. End-to-end RenderScene (ortho camera, zNear=1, zFar=5): near tri at z=1 (dist=2, ndc=-0.5),
-    //    far tri at z=-1 (dist=4, ndc=+0.5) with fogNear=-0.5, fogFar=0.5
+    // 5. End-to-end RenderScene (perspective camera at z=3, zNear=0.1, zFar=100):
+    //    near tri at z=1 (dist=2.0 == fogNear), far tri at z=-1 (dist=4.0 == fogFar)
     Scene scene = {};
-    Camera cam = MakeDefaultCamera();
-    cam.pType = PTOrthographic;
-    cam.left = -1.0f;
-    cam.right = 1.0f;
-    cam.bottom = -1.0f;
-    cam.top = 1.0f;
-    cam.zNear = 1.0f;
-    cam.zFar = 5.0f;
-    AddCamera(&scene, cam);
+    AddCamera(&scene, perspCam);
 
-    // Left triangle closer (z = 1.0), right triangle farther (z = -1.0)
-    AddModel(&scene, MakeSolidTriangle((Vec3){-0.4f, -0.2f, 1.0f}, (Vec3){-0.05f, -0.2f, 1.0f},
-                                       (Vec3){-0.2f, 0.2f, 1.0f}, (Vec3){1.0f, 0.0f, 0.0f}));
-    AddModel(&scene, MakeSolidTriangle((Vec3){0.05f, -0.2f, -1.0f}, (Vec3){0.4f, -0.2f, -1.0f},
-                                       (Vec3){0.2f, 0.2f, -1.0f}, (Vec3){1.0f, 0.0f, 0.0f}));
+    // Left triangle closer (z = 1.0, dist = 2.0), right triangle farther (z = -1.0, dist = 4.0)
+    AddModel(&scene, MakeSolidTriangle((Vec3){-1.0f, -0.4f, 1.0f}, (Vec3){-0.2f, -0.4f, 1.0f},
+                                       (Vec3){-0.6f, 0.4f, 1.0f}, (Vec3){1.0f, 0.0f, 0.0f}));
+    AddModel(&scene, MakeSolidTriangle((Vec3){0.4f, -0.8f, -1.0f}, (Vec3){2.0f, -0.8f, -1.0f},
+                                       (Vec3){1.2f, 0.8f, -1.0f}, (Vec3){1.0f, 0.0f, 0.0f}));
 
-    settings.fogNear = -0.5f;
-    settings.fogFar = 0.5f;
+    settings.fogNear = 2.0f;
+    settings.fogFar = 4.0f;
     settings.fogColor = (Vec4){0.0f, 0.0f, 1.0f, 1.0f};
     settings.enableFog = true;
     RenderScene(&scene, &renderer, 0.0);
@@ -372,8 +386,8 @@ static void TestFogEffect(void) {
             break;
         }
     }
-    EXPECT_TRUE("Fog RenderScene: found filled near and far pixels", nearBlue >= 0.0f && farBlue >= 0.0f);
-    EXPECT_TRUE("Fog RenderScene: farther triangle blends much more toward blue fogColor",
+    EXPECT_TRUE("Fog RenderScene (persp): found filled near and far pixels", nearBlue >= 0.0f && farBlue >= 0.0f);
+    EXPECT_TRUE("Fog RenderScene (persp): farther triangle blends much more toward blue fogColor",
                 farBlue > nearBlue + 0.5f);
 
     RemoveModel(&scene, 1);

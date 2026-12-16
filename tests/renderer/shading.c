@@ -74,11 +74,11 @@ static void TestFlatVsGouraudGradient(void) {
 
     AddModel(&scene, MakeCurvedNormalTriangle());
 
-    // Sample three horizontal points inside the lower-middle of the triangle (y = H/2 + 20)
-    int sampleY = H / 2 + 20;
-    int leftX = W / 2 - 40;
+    // Sample three horizontal points inside the lower-middle of the triangle (base at y = H/2 - 24, tip at H/2 + 24)
+    int sampleY = H / 2 - 10;
+    int leftX = W / 2 - 15;
     int midX = W / 2;
-    int rightX = W / 2 + 40;
+    int rightX = W / 2 + 15;
 
     // 1. Flat shading: uniform color across left, mid, right
     scene.models[0].shadingMode = SHADING_FLAT;

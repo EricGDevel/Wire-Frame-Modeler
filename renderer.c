@@ -48,9 +48,12 @@ Vec3 ClipToNDC(Vec4 v) {
 }
 
 Vec3 NDCToScreen(Vec3 ndc, const Renderer *r) {
+    float scale = r->settings->scaleWithWindow
+                      ? (MIN((float)r->settings->width, (float)r->settings->height) * 0.5f)
+                      : r->settings->pixelsPerUnit;
     return (Vec3){
-        ((float)r->settings->width * 0.5f) + 600.0f * ndc.x,
-        ((float)r->settings->height * 0.5f) + 600.0f * ndc.y,
+        ((float)r->settings->width * 0.5f) + scale * ndc.x,
+        ((float)r->settings->height * 0.5f) + scale * ndc.y,
         ndc.z,
     };
 }
