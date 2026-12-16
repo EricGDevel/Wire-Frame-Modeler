@@ -854,9 +854,9 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
                         colorPickerY = uiTop + 8;
                     }
                     Vec4 preview = {matColors[i]->r, matColors[i]->g, matColors[i]->b, 1.0f};
-                    GuiDrawRectangle((Rectangle){swatchRect.x + 2, swatchRect.y + 2, swatchRect.width - 4,
-                                                 swatchRect.height - 4},
-                                     1, GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)), ColorFromV4(preview));
+                    GuiDrawRectangle(
+                        (Rectangle){swatchRect.x + 2, swatchRect.y + 2, swatchRect.width - 4, swatchRect.height - 4}, 1,
+                        GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)), ColorFromV4(preview));
                 }
 
                 Rectangle shineLabel = (Rectangle){left, uiTop, 38, 16};
@@ -1375,8 +1375,8 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
                 &settings->boundingBoxColor, &settings->vertexNormalColor, &settings->faceNormalColor,
             };
             const char *colorTips[] = {
-                "Background Color",    "Wireframe Color",   "Active Model Color",
-                "Bounding Box Color",  "Vertex Normal Color", "Face Normal Color",
+                "Background Color",   "Wireframe Color",     "Active Model Color",
+                "Bounding Box Color", "Vertex Normal Color", "Face Normal Color",
             };
             int colorCount = (int)(sizeof(colorPtrs) / sizeof(colorPtrs[0]));
             for (int i = 0; i < colorCount; ++i) {
@@ -1422,9 +1422,9 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
                 colorPickerX = (int)left + 8;
                 colorPickerY = uiTop + 8;
             }
-            GuiDrawRectangle((Rectangle){fogColorRect.x + 2, fogColorRect.y + 2, fogColorRect.width - 4,
-                                         fogColorRect.height - 4},
-                             1, GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)), ColorFromV4(settings->fogColor));
+            GuiDrawRectangle(
+                (Rectangle){fogColorRect.x + 2, fogColorRect.y + 2, fogColorRect.width - 4, fogColorRect.height - 4}, 1,
+                GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)), ColorFromV4(settings->fogColor));
 
             Rectangle nearLabel = (Rectangle){left, uiTop, 36, 16};
             GuiDrawText("near:", nearLabel, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));

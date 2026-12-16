@@ -134,8 +134,8 @@ static void TestFocusCameraAndTransformDelta(void) {
     // Focusing onto same position as camera should be a no-op (no NaN)
     cam.rotation = (Vec3){0.1f, 0.2f, 0.3f};
     FocusCameraOnPoint(&cam, cam.Position);
-    EXPECT_VEC3("FocusCameraOnPoint on camera's own position is a safe no-op",
-                cam.rotation, ((Vec3){0.1f, 0.2f, 0.3f}));
+    EXPECT_VEC3("FocusCameraOnPoint on camera's own position is a safe no-op", cam.rotation,
+                ((Vec3){0.1f, 0.2f, 0.3f}));
 
     // Focusing from (0, 0, 3) onto (0, 3, 3) looks straight up +Y -> pitch = +pi/2
     FocusCameraOnPoint(&cam, (Vec3){0.0f, 3.0f, 3.0f});
@@ -148,8 +148,8 @@ static void TestFocusCameraAndTransformDelta(void) {
                 TransformDeltaByCamera(delta, &cam, false), delta);
 
     cam.rotation = (Vec3){0.0f, 0.0f, 0.0f};
-    EXPECT_VEC3("TransformDeltaByCamera (identity camera) preserves delta",
-                TransformDeltaByCamera(delta, &cam, true), delta);
+    EXPECT_VEC3("TransformDeltaByCamera (identity camera) preserves delta", TransformDeltaByCamera(delta, &cam, true),
+                delta);
 
     cam.rotation = (Vec3){0.0f, PI_F / 2.0f, 0.0f};
     Vec3 rotated = TransformDeltaByCamera((Vec3){1.0f, 0.0f, 0.0f}, &cam, true);
@@ -157,8 +157,8 @@ static void TestFocusCameraAndTransformDelta(void) {
 
     // Camera-relative forward (-Z) when yawed +90 deg around Y points along -X
     Vec3 forwardYawed = TransformDeltaByCamera((Vec3){0.0f, 0.0f, -1.0f}, &cam, true);
-    EXPECT_VEC3("TransformDeltaByCamera forward (-Z) yawed +90 deg points along -X",
-                forwardYawed, ((Vec3){-1.0f, 0.0f, 0.0f}));
+    EXPECT_VEC3("TransformDeltaByCamera forward (-Z) yawed +90 deg points along -X", forwardYawed,
+                ((Vec3){-1.0f, 0.0f, 0.0f}));
 }
 
 int main(void) {

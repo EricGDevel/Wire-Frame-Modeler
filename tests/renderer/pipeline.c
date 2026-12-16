@@ -42,8 +42,12 @@ static int MeasureColorWidthSpan(const Renderer *renderer, Vec4 color) {
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
             if (Vec4Near(renderer->pixels[y * w + x], color)) {
-                if (x < minX) minX = x;
-                if (x > maxX) maxX = x;
+                if (x < minX) {
+                    minX = x;
+                }
+                if (x > maxX) {
+                    maxX = x;
+                }
             }
         }
     }
@@ -54,7 +58,7 @@ static Renderer MakeTestRenderer(RenderSettings *settings, int width, int height
     *settings = MakeDefaultRenderSettings();
     settings->width = width;
     settings->height = height;
-    settings->showStats = false;   // Avoid Raylib DrawText without an initialized window
+    settings->showStats = false; // Avoid Raylib DrawText without an initialized window
     settings->showProblem = false; // Avoid Raylib DrawCircleLines without an initialized window
     settings->showWireframe = true; // This suite tests wireframe pipeline behavior
 
@@ -129,8 +133,10 @@ static void TestBackgroundAndWireframeColors(void) {
     // Turning off showWireframe leaves only backgroundColor
     settings.showWireframe = false;
     RenderScene(&scene, &renderer, 0.0);
-    EXPECT_INT("showWireframe=false draws 0 active pixels", CountPixelsWithColor(&renderer, settings.activeModelColor), 0);
-    EXPECT_INT("showWireframe=false draws 0 wireframe pixels", CountPixelsWithColor(&renderer, settings.wireframeColor), 0);
+    EXPECT_INT("showWireframe=false draws 0 active pixels", CountPixelsWithColor(&renderer, settings.activeModelColor),
+               0);
+    EXPECT_INT("showWireframe=false draws 0 wireframe pixels", CountPixelsWithColor(&renderer, settings.wireframeColor),
+               0);
     EXPECT_INT("showWireframe=false fills entire buffer with backgroundColor",
                CountPixelsWithColor(&renderer, settings.backgroundColor), W * H);
 
@@ -170,8 +176,7 @@ static void TestPerspectiveDepthForeshortening(void) {
 
     EXPECT_TRUE("Perspective: triangle visible at z=2", nearSpan > 0);
     EXPECT_TRUE("Perspective: triangle visible at z=6", farSpan > 0);
-    EXPECT_TRUE("Perspective: closer camera produces wider projected triangle than farther camera",
-                nearSpan > farSpan);
+    EXPECT_TRUE("Perspective: closer camera produces wider projected triangle than farther camera", nearSpan > farSpan);
 
     RemoveModel(&scene, 0);
     arrfree(scene.models);
@@ -254,8 +259,7 @@ static void TestBoundingBox(void) {
 
     // 1. Toggle OFF: no bounding box pixels drawn
     RenderScene(&scene, &renderer, 0.0);
-    EXPECT_INT("BoundingBox: toggle OFF draws 0 pixels",
-               CountPixelsWithColor(&renderer, settings.boundingBoxColor), 0);
+    EXPECT_INT("BoundingBox: toggle OFF draws 0 pixels", CountPixelsWithColor(&renderer, settings.boundingBoxColor), 0);
 
     // 2. Global toggle ON (with showWireframe=false): draws cube edges
     settings.showBoundingBox = true;
@@ -270,14 +274,14 @@ static void TestBoundingBox(void) {
 
     // Check front-face and back-face edge midpoints
     Vec3 edgeMidpoints[8] = {
-        { 0.0f,  0.2f,  0.2f}, // front top
-        { 0.0f, -0.2f,  0.2f}, // front bottom
-        {-0.2f,  0.0f,  0.2f}, // front left
-        { 0.2f,  0.0f,  0.2f}, // front right
-        { 0.0f,  0.2f, -0.2f}, // back top
-        { 0.0f, -0.2f, -0.2f}, // back bottom
-        {-0.2f,  0.0f, -0.2f}, // back left
-        { 0.2f,  0.0f, -0.2f}, // back right
+        {0.0f, 0.2f, 0.2f}, // front top
+        {0.0f, -0.2f, 0.2f}, // front bottom
+        {-0.2f, 0.0f, 0.2f}, // front left
+        {0.2f, 0.0f, 0.2f}, // front right
+        {0.0f, 0.2f, -0.2f}, // back top
+        {0.0f, -0.2f, -0.2f}, // back bottom
+        {-0.2f, 0.0f, -0.2f}, // back left
+        {0.2f, 0.0f, -0.2f}, // back right
     };
     int hitEdges = 0;
     for (int i = 0; i < 8; ++i) {
@@ -299,8 +303,8 @@ static void TestBoundingBox(void) {
     settings.showBoundingBox = true;
     scene.models[0].hidden = true;
     RenderScene(&scene, &renderer, 0.0);
-    EXPECT_INT("BoundingBox: hidden model draws 0 pixels",
-               CountPixelsWithColor(&renderer, settings.boundingBoxColor), 0);
+    EXPECT_INT("BoundingBox: hidden model draws 0 pixels", CountPixelsWithColor(&renderer, settings.boundingBoxColor),
+               0);
 
     RemoveModel(&scene, 0);
     arrfree(scene.models);
@@ -363,7 +367,7 @@ static void TestLiangBarskyClipper(void) {
 
     // 4. Crossing behind camera (w < 0 to w > 0) clips cleanly at near plane z = -w with positive w
     Vec4 behind = (Vec4){0.0f, 0.0f, -2.0f, -1.0f}; // z + w = -3 < 0
-    Vec4 front = (Vec4){0.0f, 0.0f, 0.0f, 2.0f};    // z + w = +2 > 0
+    Vec4 front = (Vec4){0.0f, 0.0f, 0.0f, 2.0f}; // z + w = +2 > 0
     EXPECT_TRUE("Liang-Barsky clips segment crossing w <= 0", liangBarskyClipper(behind, front, out));
     EXPECT_TRUE("Liang-Barsky clipped endpoints have positive w", out[0].w > 0.0f && out[1].w > 0.0f);
     EXPECT_FLOAT("Liang-Barsky clipped start lies on near plane (z/w == -1)", out[0].z / out[0].w, -1.0f);
@@ -402,9 +406,9 @@ static void TestFaceNormalsDrawing(void) {
 
     // Tilted triangle in XZ plane so its +Y normal projects vertically across the screen (not head-on!)
     Model tri = {};
-    arrput(tri.vertices, ((Vec3){-0.2f, 0.0f,  0.2f}));
-    arrput(tri.vertices, ((Vec3){ 0.2f, 0.0f,  0.2f}));
-    arrput(tri.vertices, ((Vec3){ 0.0f, 0.0f, -0.2f}));
+    arrput(tri.vertices, ((Vec3){-0.2f, 0.0f, 0.2f}));
+    arrput(tri.vertices, ((Vec3){0.2f, 0.0f, 0.2f}));
+    arrput(tri.vertices, ((Vec3){0.0f, 0.0f, -0.2f}));
     tri.vertexCount = 3;
     TriangleFace f = {.a = {1, 0, 0}, .b = {2, 0, 0}, .c = {3, 0, 0}};
     arrput(tri.faces, f);
@@ -417,8 +421,7 @@ static void TestFaceNormalsDrawing(void) {
     // 1. Toggle OFF: 0 face-normal pixels
     scene.models[0].showFaceNormals = false;
     RenderScene(&scene, &renderer, 0.0);
-    EXPECT_INT("FaceNormals: toggle OFF draws 0 pixels",
-               CountPixelsWithColor(&renderer, settings.faceNormalColor), 0);
+    EXPECT_INT("FaceNormals: toggle OFF draws 0 pixels", CountPixelsWithColor(&renderer, settings.faceNormalColor), 0);
 
     // 2. Toggle ON: draws normal line from face center along +Y
     scene.models[0].showFaceNormals = true;
@@ -442,8 +445,8 @@ static void TestFaceNormalsDrawing(void) {
     // 4. Hidden model draws 0 face-normal pixels
     scene.models[0].hidden = true;
     RenderScene(&scene, &renderer, 0.0);
-    EXPECT_INT("FaceNormals: hidden model draws 0 pixels",
-               CountPixelsWithColor(&renderer, settings.faceNormalColor), 0);
+    EXPECT_INT("FaceNormals: hidden model draws 0 pixels", CountPixelsWithColor(&renderer, settings.faceNormalColor),
+               0);
 
     RemoveModel(&scene, 0);
     arrfree(scene.models);

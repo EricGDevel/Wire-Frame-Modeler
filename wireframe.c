@@ -226,20 +226,15 @@ bool liangBarskyClipper(Vec4 pnt0, Vec4 pnt1, Vec4 *clippedPoints) {
 
     float p[6] = {
         -delta.w - delta.x, // left:   x >= -w
-         delta.x - delta.w, // right:  x <=  w
+        delta.x - delta.w, // right:  x <=  w
         -delta.w - delta.y, // bottom: y >= -w
-         delta.y - delta.w, // top:    y <=  w
+        delta.y - delta.w, // top:    y <=  w
         -delta.w - delta.z, // near:   z >= -w
-         delta.z - delta.w, // far:    z <=  w
+        delta.z - delta.w, // far:    z <=  w
     };
 
     float q[6] = {
-        pnt0.x + pnt0.w,
-        pnt0.w - pnt0.x,
-        pnt0.y + pnt0.w,
-        pnt0.w - pnt0.y,
-        pnt0.z + pnt0.w,
-        pnt0.w - pnt0.z,
+        pnt0.x + pnt0.w, pnt0.w - pnt0.x, pnt0.y + pnt0.w, pnt0.w - pnt0.y, pnt0.z + pnt0.w, pnt0.w - pnt0.z,
     };
 
     float u1 = 0.0f;
