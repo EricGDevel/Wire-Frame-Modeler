@@ -19,12 +19,20 @@ typedef struct UiContext {
     RenderSettings *settings;
     Scene *scene;
 
+    float scale;
     int margin;
     int uiLeft;
     int uiTop;
     int uiWidth;
     int iconButtonSize;
+    int rowHeight;
+    int controlHeight;
+    int boxWidth;
+    int checkSize;
     Rectangle uiRect;
+    Rectangle panelClip;
+    Rectangle toggleRect;
+    bool mouseInInnerScroll;
 
     int *activeBoxId;
     int boxCounter;
@@ -44,11 +52,22 @@ typedef struct UiContext {
     bool *relativeToCamera;
 } UiContext;
 
+static inline int UiPx(const UiContext *ui, float base) { return (int)roundf(base * ui->scale); }
+
+static Rectangle IntersectRects(Rectangle a, Rectangle b) {
+    float x0 = MAX(a.x, b.x);
+    float y0 = MAX(a.y, b.y);
+    float x1 = MIN(a.x + a.width, b.x + b.width);
+    float y1 = MIN(a.y + a.height, b.y + b.height);
+    return (Rectangle){x0, y0, MAX(0.0f, x1 - x0), MAX(0.0f, y1 - y0)};
+}
+
 typedef struct ScrollListState {
     Rectangle contentRect;
     int scrollTop;
     int rowHeight;
     bool lockedOutside;
+    Rectangle parentClip;
 } ScrollListState;
 
 // ============================================================================
@@ -56,8 +75,8 @@ typedef struct ScrollListState {
 // ============================================================================
 
 static Rectangle IntBox(int *value, bool *editMode, bool *dragging, char *textValue, int textValueCap, float *left,
-                        int uiTop) {
-    Rectangle rect = (Rectangle){*left, uiTop, 40, 16};
+                        int uiTop, int boxWidth, int boxHeight) {
+    Rectangle rect = (Rectangle){*left, uiTop, boxWidth, boxHeight};
     *left += rect.width + 2;
 
     bool mouseInRect = CheckCollisionPointRec(GetMousePosition(), rect);
@@ -97,8 +116,8 @@ static Rectangle IntBox(int *value, bool *editMode, bool *dragging, char *textVa
 }
 
 static Rectangle FloatBox(float *value, bool *editMode, bool *dragging, char *textValue, int textValueCap, float *left,
-                          float uiTop) {
-    Rectangle rect = (Rectangle){*left, uiTop, 40, 16};
+                          float uiTop, int boxWidth, int boxHeight) {
+    Rectangle rect = (Rectangle){*left, uiTop, boxWidth, boxHeight};
     *left += rect.width + 2;
 
     bool mouseInRect = CheckCollisionPointRec(GetMousePosition(), rect);
@@ -151,7 +170,8 @@ static Rectangle FloatBox(float *value, bool *editMode, bool *dragging, char *te
             GuiUnlock();                                                                                               \
         }                                                                                                              \
         static char textValue[RAYGUI_VALUEBOX_MAX_CHARS + 1] = {0};                                                    \
-        Rectangle rect = boxFn((x), &editMode, &dragging, textValue, sizeof(textValue), (left), (top));                \
+        Rectangle rect = boxFn((x), &editMode, &dragging, textValue, sizeof(textValue), (left), (top), (ui)->boxWidth, \
+                               (ui)->controlHeight);                                                                   \
         if (editMode) {                                                                                                \
             *(ui)->activeBoxId = boxId;                                                                                \
             GuiLock();                                                                                                 \
@@ -261,14 +281,15 @@ static void InitGuiTheme(void) {
     GuiSetStyle(DEFAULT, BACKGROUND_COLOR, 0xf6f1e7ff);
     GuiSetStyle(DEFAULT, BASE_COLOR_NORMAL, 0xebe4d8ff);
     GuiSetStyle(DEFAULT, BORDER_COLOR_NORMAL, 0xc5bcb0ff);
-    GuiSetStyle(DEFAULT, TEXT_COLOR_NORMAL, 0x2e3440ff);
+    GuiSetStyle(DEFAULT, TEXT_COLOR_NORMAL, 0x242933ff);
     GuiSetStyle(DEFAULT, BASE_COLOR_FOCUSED, 0xd4e2ecff);
     GuiSetStyle(DEFAULT, BORDER_COLOR_FOCUSED, 0x7b9bb8ff);
-    GuiSetStyle(DEFAULT, TEXT_COLOR_FOCUSED, 0x243447ff);
+    GuiSetStyle(DEFAULT, TEXT_COLOR_FOCUSED, 0x1e2c3dff);
     GuiSetStyle(DEFAULT, BASE_COLOR_PRESSED, 0xb8d4c8ff);
     GuiSetStyle(DEFAULT, BORDER_COLOR_PRESSED, 0x6b9a87ff);
-    GuiSetStyle(DEFAULT, TEXT_COLOR_PRESSED, 0x1e332bff);
+    GuiSetStyle(DEFAULT, TEXT_COLOR_PRESSED, 0x182b24ff);
     GuiSetStyle(DEFAULT, LINE_COLOR, 0x7c8a99ff);
+    GuiSetStyle(DEFAULT, TEXT_SPACING, 1);
     initialized = true;
 }
 
@@ -286,10 +307,17 @@ static bool DrawSectionHeader(UiContext *ui, const char *title, bool *expanded) 
     return *expanded;
 }
 
-static void DrawRowLabel(float *left, float top, float width, const char *text) {
-    Rectangle rect = (Rectangle){*left, top, width, 16};
+static void DrawRowLabel(const UiContext *ui, float *left, float top, float baseWidth, const char *text) {
+    float w = (float)MAX(UiPx(ui, baseWidth), GuiGetTextWidth(text) + 4);
+    Rectangle rect = (Rectangle){*left, top, w, ui->controlHeight};
     GuiDrawText(text, rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-    *left += width + 2;
+    *left += w + 2;
+}
+
+static void DrawCheckItem(const UiContext *ui, float *left, int top, const char *label, bool *checked) {
+    int yOff = MAX(0, (ui->controlHeight - ui->checkSize) / 2);
+    GuiCheckBox((Rectangle){*left, top + yOff, ui->checkSize, ui->checkSize}, label, checked);
+    *left += ui->checkSize + GuiGetTextWidth(label) + UiPx(ui, 12);
 }
 
 static void DrawColorSwatchV4(UiContext *ui, Rectangle rect, int inset, Vec4 *color, const char *tip) {
@@ -352,22 +380,29 @@ static ScrollListState BeginScrollList(UiContext *ui, int itemCount, int visible
 
     ui->uiTop += (int)scrollRect.height + bottomPad;
 
-    bool lockOutside = !CheckCollisionPointRec(GetMousePosition(), scrollRect) && !GuiIsLocked();
+    bool mouseInScroll = CheckCollisionPointRec(GetMousePosition(), scrollRect);
+    if (mouseInScroll) {
+        ui->mouseInInnerScroll = true;
+    }
+    bool lockOutside = !mouseInScroll && !GuiIsLocked();
     if (lockOutside) {
         GuiLock();
     }
-    BeginScissorMode(panelView->x, panelView->y, panelView->width, panelView->height);
+    Rectangle clippedView = IntersectRects(*panelView, ui->panelClip);
+    BeginScissorMode((int)clippedView.x, (int)clippedView.y, (int)clippedView.width, (int)clippedView.height);
 
     return (ScrollListState){
         .contentRect = contentRect,
         .scrollTop = (int)(contentRect.y + scroll->y),
         .rowHeight = rowHeight,
         .lockedOutside = lockOutside,
+        .parentClip = ui->panelClip,
     };
 }
 
 static void EndScrollList(const ScrollListState *list) {
-    EndScissorMode();
+    BeginScissorMode((int)list->parentClip.x, (int)list->parentClip.y, (int)list->parentClip.width,
+                     (int)list->parentClip.height);
     if (list->lockedOutside) {
         GuiUnlock();
     }
@@ -569,7 +604,7 @@ static void HandleSceneInput(UiContext *ui) {
 
     // Mouse viewport controls (outside UI panel)
     bool mouseInUi = (*ui->showInterface) && CheckCollisionPointRec(GetMousePosition(), ui->uiRect);
-    bool mouseInToggle = CheckCollisionPointRec(GetMousePosition(), (Rectangle){0, 0, 20, 20});
+    bool mouseInToggle = CheckCollisionPointRec(GetMousePosition(), ui->toggleRect);
     if (!mouseInUi && !mouseInToggle) {
         Vector2 mouseDelta = GetMouseDelta();
         if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f)) {
@@ -672,12 +707,12 @@ static void DrawTopToolbar(UiContext *ui) {
         GuiToggle(rect, GuiIconText(*ui->relativeToCamera ? ICON_CAMERA : ICON_BOX_GRID, NULL), ui->relativeToCamera);
     }
 
-    BOX_FLOAT(ui, &scene->step, &left, ui->uiTop + 4, "Set the step size when moving with WASD");
-    GuiCheckBox((Rectangle){left, ui->uiTop + 4, 14, 14}, "Show Problem Pixel", &settings->showProblem);
-    left += 128;
+    int boxTop = ui->uiTop + MAX(0, (sz - ui->controlHeight) / 2);
+    BOX_FLOAT(ui, &scene->step, &left, boxTop, "Set the step size when moving with WASD");
+    DrawCheckItem(ui, &left, boxTop, "Problem Px", &settings->showProblem);
     if (settings->showProblem) {
-        BOX_INT(ui, &settings->problemX, &left, ui->uiTop + 4, "Problem Pixel X");
-        BOX_INT(ui, &settings->problemY, &left, ui->uiTop + 4, "Problem Pixel Y");
+        BOX_INT(ui, &settings->problemX, &left, boxTop, "Problem Pixel X");
+        BOX_INT(ui, &settings->problemY, &left, boxTop, "Problem Pixel Y");
     }
 
     ui->uiTop += sz + ui->margin;
@@ -740,7 +775,7 @@ static void DrawModelControlsSection(UiContext *ui) {
             }
         }
 
-        const float rowHeight = 18.0f;
+        const int rowHeight = ui->rowHeight;
         float controlTop = (float)ui->uiTop;
         Vec3 prevPos = activeModel->position;
         Vec3 prevRot = activeModel->rotation;
@@ -748,25 +783,25 @@ static void DrawModelControlsSection(UiContext *ui) {
 
         { // Position
             float left = (float)(ui->uiLeft + m);
-            DrawRowLabel(&left, ui->uiTop, 80, "position: ");
+            DrawRowLabel(ui, &left, ui->uiTop, 80, "position: ");
             BOX_VEC3(ui, &activeModel->position, &left, ui->uiTop, "Model Position X", "Model Position Y",
                      "Model Position Z");
-            ui->uiTop += (int)rowHeight;
+            ui->uiTop += rowHeight;
         }
         { // Rotation
             float left = (float)(ui->uiLeft + m);
-            DrawRowLabel(&left, ui->uiTop, 80, "rotation: ");
+            DrawRowLabel(ui, &left, ui->uiTop, 80, "rotation: ");
             BOX_VEC3(ui, &activeModel->rotation, &left, ui->uiTop, "Model Rotation X (rad)", "Model Rotation Y (rad)",
                      "Model Rotation Z (rad)");
-            ui->uiTop += (int)rowHeight;
+            ui->uiTop += rowHeight;
         }
         { // Scale + Uniform lock
             static bool uniformScale = false;
             float left = (float)(ui->uiLeft + m);
-            DrawRowLabel(&left, ui->uiTop, 80, "scale: ");
+            DrawRowLabel(ui, &left, ui->uiTop, 80, "scale: ");
             BOX_VEC3(ui, &activeModel->scale, &left, ui->uiTop, "Model Scale X", "Model Scale Y", "Model Scale Z");
             left += 6;
-            GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Uniform", &uniformScale);
+            DrawCheckItem(ui, &left, ui->uiTop, "Uniform", &uniformScale);
 
             if (uniformScale) {
                 if (activeModel->scale.x != prevScale.x) {
@@ -777,11 +812,11 @@ static void DrawModelControlsSection(UiContext *ui) {
                     activeModel->scale.x = activeModel->scale.y = activeModel->scale.z;
                 }
             }
-            ui->uiTop += (int)rowHeight;
+            ui->uiTop += rowHeight;
         }
         { // Shading mode toggles
             float left = (float)(ui->uiLeft + m);
-            DrawRowLabel(&left, ui->uiTop, 80, "shading: ");
+            DrawRowLabel(ui, &left, ui->uiTop, 80, "shading: ");
 
             static const char *shadingNames[SHADING_MODE_COUNT] = {
                 [SHADING_FLAT] = "Flat",
@@ -793,8 +828,9 @@ static void DrawModelControlsSection(UiContext *ui) {
                 [SHADING_GOURAUD] = "Gouraud shading (per-vertex lighting)",
                 [SHADING_PHONG] = "Phong shading (per-pixel lighting)",
             };
+            int btnW = UiPx(ui, 66);
             for (int mode = 0; mode < SHADING_MODE_COUNT; ++mode) {
-                Rectangle modeRect = (Rectangle){left, ui->uiTop, 64, 16};
+                Rectangle modeRect = (Rectangle){left, ui->uiTop, btnW, ui->controlHeight};
                 bool isSelected = (activeModel->shadingMode == (ShadingMode)mode);
                 bool toggled = isSelected;
                 SetTooltipIfHovered(ui, modeRect, shadingTips[mode]);
@@ -804,11 +840,11 @@ static void DrawModelControlsSection(UiContext *ui) {
                 }
                 left += modeRect.width + 4;
             }
-            ui->uiTop += (int)rowHeight;
+            ui->uiTop += rowHeight;
         }
         { // Material colors & shininess
             float left = (float)(ui->uiLeft + m);
-            DrawRowLabel(&left, ui->uiTop, 80, "material: ");
+            DrawRowLabel(ui, &left, ui->uiTop, 80, "material: ");
 
             Vec3 *matColors[4] = {
                 &activeModel->material.ambientColor,
@@ -823,23 +859,25 @@ static void DrawModelControlsSection(UiContext *ui) {
                 "Material Diffuse Color",
                 "Material Specular Color",
             };
+            int swatchW = UiPx(ui, 18);
+            int lblW = UiPx(ui, 12);
             for (int i = 0; i < 4; ++i) {
-                Rectangle lblRect = (Rectangle){left, ui->uiTop, 10, 16};
+                Rectangle lblRect = (Rectangle){left, ui->uiTop, lblW, ui->controlHeight};
                 GuiDrawText(matLabels[i], lblRect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
                 left += lblRect.width + 1;
 
-                Rectangle swatchRect = (Rectangle){left, ui->uiTop, 18, 16};
+                Rectangle swatchRect = (Rectangle){left, ui->uiTop, swatchW, ui->controlHeight};
                 left += swatchRect.width + 6;
                 DrawColorSwatchV3(ui, swatchRect, 2, matColors[i], matTips[i], activeModel != &dummyModel);
             }
 
-            DrawRowLabel(&left, ui->uiTop, 38, "shine:");
+            DrawRowLabel(ui, &left, ui->uiTop, 40, "shine:");
             BOX_FLOAT_CLAMP0(ui, &activeModel->material.shininess, &left, ui->uiTop,
                              "Material Shininess (Phong specular exponent, >= 1)");
             if (activeModel->material.shininess < 1.0f) {
                 activeModel->material.shininess = 1.0f;
             }
-            ui->uiTop += (int)rowHeight;
+            ui->uiTop += rowHeight;
         }
 
         if (activeModel != &dummyModel &&
@@ -958,18 +996,18 @@ static void DrawCameraControlsSection(UiContext *ui) {
         if (activeCamera == NULL) {
             activeCamera = &dummyCam;
         }
-        const int rowHeight = 18;
+        const int rowHeight = ui->rowHeight;
 
         { // Position
             float left = (float)(ui->uiLeft + m);
-            DrawRowLabel(&left, ui->uiTop, 80, "position: ");
+            DrawRowLabel(ui, &left, ui->uiTop, 80, "position: ");
             BOX_VEC3(ui, &activeCamera->Position, &left, ui->uiTop, "Camera Position X", "Camera Position Y",
                      "Camera Position Z");
             ui->uiTop += rowHeight;
         }
         { // Rotation
             float left = (float)(ui->uiLeft + m);
-            DrawRowLabel(&left, ui->uiTop, 80, "rotation: ");
+            DrawRowLabel(ui, &left, ui->uiTop, 80, "rotation: ");
             Vec3 prevRot = activeCamera->rotation;
             BOX_VEC3(ui, &activeCamera->rotation, &left, ui->uiTop, "Camera Pitch / Rotation X (rad)",
                      "Camera Yaw / Rotation Y (rad)", "Camera Roll / Rotation Z (rad)");
@@ -980,24 +1018,25 @@ static void DrawCameraControlsSection(UiContext *ui) {
         }
         { // Target
             float left = (float)(ui->uiLeft + m);
-            DrawRowLabel(&left, ui->uiTop, 80, "target: ");
+            DrawRowLabel(ui, &left, ui->uiTop, 80, "target: ");
             BOX_VEC3(ui, &activeCamera->target, &left, ui->uiTop, "Camera Target X", "Camera Target Y",
                      "Camera Target Z");
             ui->uiTop += rowHeight;
         }
         { // Up vector
             float left = (float)(ui->uiLeft + m);
-            DrawRowLabel(&left, ui->uiTop, 80, "up: ");
+            DrawRowLabel(ui, &left, ui->uiTop, 80, "up: ");
             BOX_VEC3(ui, &activeCamera->up, &left, ui->uiTop, "Camera Up Vector X", "Camera Up Vector Y",
                      "Camera Up Vector Z");
             ui->uiTop += rowHeight;
         }
         { // Projection type & zNear / zFar
             float left = (float)(ui->uiLeft + m);
-            DrawRowLabel(&left, ui->uiTop, 80, "proj / z: ");
+            DrawRowLabel(ui, &left, ui->uiTop, 80, "proj / z: ");
 
             const char *projLabel = (activeCamera->pType == PTPerspective) ? "Perspective" : "Orthographic";
-            Rectangle projRect = (Rectangle){left, ui->uiTop, 84, 16};
+            Rectangle projRect =
+                (Rectangle){left, ui->uiTop, MAX(UiPx(ui, 88), GuiGetTextWidth(projLabel) + 12), ui->controlHeight};
             left += projRect.width + 4;
             SetTooltipIfHovered(ui, projRect, "Click to toggle Perspective / Orthographic projection");
             if (GuiButton(projRect, projLabel)) {
@@ -1011,10 +1050,10 @@ static void DrawCameraControlsSection(UiContext *ui) {
         { // FoV (Perspective) or L/R/B/T (Orthographic)
             float left = (float)(ui->uiLeft + m);
             if (activeCamera->pType == PTPerspective) {
-                DrawRowLabel(&left, ui->uiTop, 80, "fov (rad): ");
+                DrawRowLabel(ui, &left, ui->uiTop, 80, "fov (rad): ");
                 BOX_FLOAT_CLAMP0(ui, &activeCamera->fov, &left, ui->uiTop, "Field of View in radians");
             } else {
-                DrawRowLabel(&left, ui->uiTop, 80, "L/R/B/T: ");
+                DrawRowLabel(ui, &left, ui->uiTop, 80, "L/R/B/T: ");
                 BOX_FLOAT(ui, &activeCamera->left, &left, ui->uiTop, "Ortho Left");
                 BOX_FLOAT(ui, &activeCamera->right, &left, ui->uiTop, "Ortho Right");
                 BOX_FLOAT(ui, &activeCamera->bottom, &left, ui->uiTop, "Ortho Bottom");
@@ -1066,19 +1105,15 @@ static void DrawOverlaysSection(UiContext *ui) {
 
     RenderSettings *settings = ui->settings;
     int m = ui->margin;
-    const int rowHeight = 18;
+    const int rowHeight = ui->rowHeight;
 
     { // Scene overlays row
         float left = (float)(ui->uiLeft + m);
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Cameras", &settings->showCameras);
-        left += 78;
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Axes", &settings->showWorldAxes);
-        left += 56;
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Stats", &settings->showStats);
-        left += 58;
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Wireframe", &settings->showWireframe);
-        left += 86;
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "All BBox", &settings->showBoundingBox);
+        DrawCheckItem(ui, &left, ui->uiTop, "Cameras", &settings->showCameras);
+        DrawCheckItem(ui, &left, ui->uiTop, "Axes", &settings->showWorldAxes);
+        DrawCheckItem(ui, &left, ui->uiTop, "Stats", &settings->showStats);
+        DrawCheckItem(ui, &left, ui->uiTop, "Wireframe", &settings->showWireframe);
+        DrawCheckItem(ui, &left, ui->uiTop, "All BBox", &settings->showBoundingBox);
         ui->uiTop += rowHeight;
     }
     { // Active model overlays row
@@ -1094,18 +1129,15 @@ static void DrawOverlaysSection(UiContext *ui) {
         }
 
         float left = (float)(ui->uiLeft + m);
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "BBox", &activeModel->showBoundingBox);
-        left += 60;
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "V-Norm", &activeModel->showVertexNormals);
-        left += 72;
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "F-Norm", &activeModel->showFaceNormals);
-        left += 74;
+        DrawCheckItem(ui, &left, ui->uiTop, "BBox", &activeModel->showBoundingBox);
+        DrawCheckItem(ui, &left, ui->uiTop, "V-Norm", &activeModel->showVertexNormals);
+        DrawCheckItem(ui, &left, ui->uiTop, "F-Norm", &activeModel->showFaceNormals);
 
         if (locked) {
             GuiUnlock();
         }
 
-        DrawRowLabel(&left, ui->uiTop, 56, "normLen: ");
+        DrawRowLabel(ui, &left, ui->uiTop, 56, "normLen: ");
         BOX_FLOAT_CLAMP0(ui, &settings->normalLength, &left, ui->uiTop, "Drawn normal vector length");
         ui->uiTop += rowHeight + m / 2;
     }
@@ -1119,11 +1151,11 @@ static void DrawRenderSettingsSection(UiContext *ui) {
 
     RenderSettings *settings = ui->settings;
     int m = ui->margin;
-    const int rowHeight = 18;
+    const int rowHeight = ui->rowHeight;
 
     { // Color swatches row
         float left = (float)(ui->uiLeft + m);
-        DrawRowLabel(&left, ui->uiTop + 4, 52, "colors: ");
+        DrawRowLabel(ui, &left, ui->uiTop + MAX(0, (ui->iconButtonSize - ui->controlHeight) / 2), 52, "colors: ");
 
         Vec4 *colorPtrs[] = {
             &settings->backgroundColor,  &settings->wireframeColor,    &settings->activeModelColor,
@@ -1143,44 +1175,38 @@ static void DrawRenderSettingsSection(UiContext *ui) {
     }
     { // Viewport scale row
         float left = (float)(ui->uiLeft + m);
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Scale Win", &settings->scaleWithWindow);
-        left += 96;
-        DrawRowLabel(&left, ui->uiTop, 52, "px/unit: ");
+        DrawCheckItem(ui, &left, ui->uiTop, "Scale Win", &settings->scaleWithWindow);
+        DrawRowLabel(ui, &left, ui->uiTop, 52, "px/unit: ");
         BOX_FLOAT_CLAMP0(ui, &settings->pixelsPerUnit, &left, ui->uiTop, "Pixels per NDC unit (fixed scale mode)");
         ui->uiTop += rowHeight;
     }
     { // Fog row
         float left = (float)(ui->uiLeft + m);
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Fog", &settings->enableFog);
-        left += 54;
+        DrawCheckItem(ui, &left, ui->uiTop, "Fog", &settings->enableFog);
 
-        Rectangle fogColorRect = (Rectangle){left, ui->uiTop, 18, 16};
+        Rectangle fogColorRect = (Rectangle){left, ui->uiTop, UiPx(ui, 18), ui->controlHeight};
         left += fogColorRect.width + 6;
         DrawColorSwatchV4(ui, fogColorRect, 2, &settings->fogColor, "Fog Color");
 
-        DrawRowLabel(&left, ui->uiTop, 36, "near:");
+        DrawRowLabel(ui, &left, ui->uiTop, 36, "near:");
         BOX_FLOAT_CLAMP0(ui, &settings->fogNear, &left, ui->uiTop, "Fog near distance");
         left += 4;
-        DrawRowLabel(&left, ui->uiTop, 28, "far:");
+        DrawRowLabel(ui, &left, ui->uiTop, 28, "far:");
         BOX_FLOAT_CLAMP0(ui, &settings->fogFar, &left, ui->uiTop, "Fog far distance");
         ui->uiTop += rowHeight;
     }
     { // Backface cull & SSAA row
         float left = (float)(ui->uiLeft + m);
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Backface Cull", &settings->backfaceCulling);
-        left += 112;
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "SSAA", &settings->enableSSAA);
-        left += 60;
+        DrawCheckItem(ui, &left, ui->uiTop, "Backface Cull", &settings->backfaceCulling);
+        DrawCheckItem(ui, &left, ui->uiTop, "SSAA", &settings->enableSSAA);
         BOX_INT_CLAMP(ui, &settings->ssaaFactor, 2, 4, &left, ui->uiTop, "Supersampling anti-aliasing factor (2x-4x)");
         ui->uiTop += rowHeight;
     }
     { // Solid / Z-Buffer / Clip Lines row
         float left = (float)(ui->uiLeft + m);
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Solid (Z-Buf)", &settings->showSolid);
-        left += 112;
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Z-Buffer View", &settings->showZBuffer);
-        left += 116;
-        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Clip Lines", &settings->enableLineClipping);
+        DrawCheckItem(ui, &left, ui->uiTop, "Solid (Z-Buf)", &settings->showSolid);
+        DrawCheckItem(ui, &left, ui->uiTop, "Z-Buffer View", &settings->showZBuffer);
+        DrawCheckItem(ui, &left, ui->uiTop, "Clip Lines", &settings->enableLineClipping);
         ui->uiTop += rowHeight + m / 2;
     }
 }
@@ -1206,8 +1232,9 @@ static void DrawLightControlsSection(UiContext *ui) {
             [LIGHT_POINT] = "+ Point",
             [LIGHT_PARALLEL] = "+ Parallel",
         };
+        int addBtnH = UiPx(ui, 20);
         for (int t = 0; t < LIGHT_TYPE_COUNT; ++t) {
-            Rectangle rect = (Rectangle){left, ui->uiTop, m + GuiGetTextWidth(addLightLabels[t]), 20};
+            Rectangle rect = (Rectangle){left, ui->uiTop, m + GuiGetTextWidth(addLightLabels[t]), addBtnH};
             left += rect.width + 4;
             if (GuiButton(rect, addLightLabels[t])) {
                 AddLight(scene, MakeDefaultLight((LightType)t));
@@ -1215,7 +1242,7 @@ static void DrawLightControlsSection(UiContext *ui) {
             }
         }
     }
-    ui->uiTop += 24;
+    ui->uiTop += UiPx(ui, 24);
 
     { // Active light inspector
         LightSource dummyLight = MakeDefaultLight(LIGHT_POINT);
@@ -1229,38 +1256,38 @@ static void DrawLightControlsSection(UiContext *ui) {
             }
         }
 
-        const int rowHeight = 18;
+        const int rowHeight = ui->rowHeight;
         { // Type, enabled, color, intensity
             float left = (float)(ui->uiLeft + m);
             int lt = (activeLight->type >= 0 && activeLight->type < LIGHT_TYPE_COUNT) ? activeLight->type : 0;
-            Rectangle typeRect = (Rectangle){left, ui->uiTop, 64, 16};
+            Rectangle typeRect = (Rectangle){
+                left, ui->uiTop, MAX(UiPx(ui, 64), GuiGetTextWidth(lightTypeNames[lt]) + 10), ui->controlHeight};
             left += typeRect.width + 4;
             SetTooltipIfHovered(ui, typeRect, "Click to cycle Ambient / Point / Parallel light");
             if (GuiButton(typeRect, lightTypeNames[lt])) {
                 activeLight->type = (LightType)((lt + 1) % LIGHT_TYPE_COUNT);
             }
 
-            GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "On", &activeLight->enabled);
-            left += 42;
+            DrawCheckItem(ui, &left, ui->uiTop, "On", &activeLight->enabled);
 
-            Rectangle colRect = (Rectangle){left, ui->uiTop, 18, 16};
+            Rectangle colRect = (Rectangle){left, ui->uiTop, UiPx(ui, 18), ui->controlHeight};
             left += colRect.width + 6;
             DrawColorSwatchV4(ui, colRect, 2, &activeLight->color, "Light Color");
 
-            DrawRowLabel(&left, ui->uiTop, 56, "intensity:");
+            DrawRowLabel(ui, &left, ui->uiTop, 56, "intensity:");
             BOX_FLOAT_CLAMP0(ui, &activeLight->intensity, &left, ui->uiTop, "Light intensity");
             ui->uiTop += rowHeight;
         }
 
         if (activeLight->type == LIGHT_POINT) {
             float left = (float)(ui->uiLeft + m);
-            DrawRowLabel(&left, ui->uiTop, 80, "position: ");
+            DrawRowLabel(ui, &left, ui->uiTop, 80, "position: ");
             BOX_VEC3(ui, &activeLight->position, &left, ui->uiTop, "Light Position X", "Light Position Y",
                      "Light Position Z");
             ui->uiTop += rowHeight;
         } else if (activeLight->type == LIGHT_PARALLEL) {
             float left = (float)(ui->uiLeft + m);
-            DrawRowLabel(&left, ui->uiTop, 80, "direction: ");
+            DrawRowLabel(ui, &left, ui->uiTop, 80, "direction: ");
             BOX_VEC3(ui, &activeLight->direction, &left, ui->uiTop, "Light Direction X", "Light Direction Y",
                      "Light Direction Z");
             ui->uiTop += rowHeight;
@@ -1275,7 +1302,7 @@ static void DrawLightControlsSection(UiContext *ui) {
         static Rectangle lightPanelView = {0};
         static Vector2 lightPanelScroll = {0, 0};
         int lightCount = (int)arrlen(scene->lights);
-        ScrollListState list = BeginScrollList(ui, lightCount, 2, 20, 2, &lightPanelScroll, &lightPanelView);
+        ScrollListState list = BeginScrollList(ui, lightCount, 2, UiPx(ui, 20), 2, &lightPanelScroll, &lightPanelView);
 
         for (int i = 0; i < lightCount; ++i) {
             LightSource *light = &scene->lights[i];
@@ -1415,19 +1442,42 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
         scene->activeModelIndex = 0;
     }
 
-    int margin = 12;
-    int uiWidth = 400;
-    Rectangle uiRect = (Rectangle){margin, margin, uiWidth, settings->height - 2 * margin};
+    static float sidebarScrollY = 0.0f;
+    static int lastContentHeight = 0;
+
+    // Responsive scale based on window dimensions, keeping text legible at all sizes
+    float scaleH = (float)settings->height / 900.0f;
+    float scaleW = (float)settings->width / 1280.0f;
+    float uiScale = CLAMP(MIN(scaleH, scaleW), 0.85f, 1.5f);
+    int textSize = CLAMP((int)roundf(12.0f * uiScale), 11, 18);
+    GuiSetStyle(DEFAULT, TEXT_SIZE, textSize);
+
+    int margin = MAX(8, (int)roundf(12.0f * uiScale));
+    int toggleSize = MAX(22, (int)roundf(24.0f * uiScale));
+    int headerHeight = toggleSize + margin;
+    int maxUiWidth = MAX(320, (int)(settings->width * 0.45f));
+    int uiWidth = CLAMP((int)roundf(430.0f * uiScale), 340, maxUiWidth);
+    Rectangle uiRect = (Rectangle){margin, margin, uiWidth, MAX(120, settings->height - 2 * margin)};
+    Rectangle toggleRect = (Rectangle){uiRect.x + margin / 2, uiRect.y + margin / 2, toggleSize, toggleSize};
+    Rectangle panelClip =
+        (Rectangle){uiRect.x + 2, uiRect.y + headerHeight, uiRect.width - 4, MAX(0, uiRect.height - headerHeight - 2)};
 
     UiContext ui = {
         .settings = settings,
         .scene = scene,
+        .scale = uiScale,
         .margin = margin,
         .uiLeft = margin,
         .uiTop = margin,
         .uiWidth = uiWidth,
-        .iconButtonSize = 24,
+        .iconButtonSize = MAX(20, (int)roundf(24.0f * uiScale)),
+        .rowHeight = MAX(18, (int)roundf(20.0f * uiScale)),
+        .controlHeight = MAX(16, (int)roundf(18.0f * uiScale)),
+        .boxWidth = MAX(40, (int)roundf(44.0f * uiScale)),
+        .checkSize = MAX(12, (int)roundf(14.0f * uiScale)),
         .uiRect = uiRect,
+        .panelClip = panelClip,
+        .toggleRect = toggleRect,
         .activeBoxId = &activeBoxId,
         .colorPickerValue = &colorPickerValue,
         .colorPickerValue3 = &colorPickerValue3,
@@ -1447,19 +1497,30 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
     HandleSceneInput(&ui);
 
     const char *toggleLabel = GuiIconText(showInterface ? ICON_EYE_ON : ICON_EYE_OFF, NULL);
-    GuiToggle((Rectangle){0, 0, 20, 20}, toggleLabel, &showInterface);
     if (!showInterface) {
+        GuiToggle(toggleRect, toggleLabel, &showInterface);
         return;
     }
 
     {
         Color background = GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR));
-        background.a = 235;
+        background.a = 240;
         DrawRectangleRec(uiRect, background);
-        GuiGroupBox(uiRect, "Controls");
+        GuiGroupBox(uiRect, NULL);
+
+        // Scaled panel header bar: eye toggle + crisp "Controls" title inside the pastel panel
+        GuiToggle(toggleRect, toggleLabel, &showInterface);
+        Rectangle titleRect = (Rectangle){toggleRect.x + toggleRect.width + margin / 2, toggleRect.y,
+                                          uiRect.width - toggleRect.width - margin * 2, toggleRect.height};
+        GuiDrawText("Controls", titleRect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT_COLOR_NORMAL)));
+        GuiLine((Rectangle){uiRect.x + margin / 2, uiRect.y + headerHeight - 2, uiRect.width - margin, 0}, NULL);
+
         ui.uiLeft += margin;
-        ui.uiTop += margin;
+        ui.uiTop = (int)(uiRect.y + headerHeight + margin / 2 + sidebarScrollY);
     }
+
+    int contentStartY = ui.uiTop;
+    BeginScissorMode((int)panelClip.x, (int)panelClip.y, (int)panelClip.width, (int)panelClip.height);
 
     DrawTopToolbar(&ui);
     DrawModelControlsSection(&ui);
@@ -1467,6 +1528,18 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
     DrawOverlaysSection(&ui);
     DrawRenderSettingsSection(&ui);
     DrawLightControlsSection(&ui);
+
+    EndScissorMode();
+
+    lastContentHeight = ui.uiTop - contentStartY + margin;
+    float maxScroll = MAX(0.0f, (float)lastContentHeight - panelClip.height);
+    if (!GuiIsLocked() && !ui.mouseInInnerScroll && CheckCollisionPointRec(GetMousePosition(), uiRect)) {
+        float wheel = GetMouseWheelMove();
+        if (wheel != 0.0f) {
+            sidebarScrollY += wheel * 28.0f * uiScale;
+        }
+    }
+    sidebarScrollY = CLAMP(sidebarScrollY, -maxScroll, 0.0f);
 
     // Global overlays (tooltips, color picker, file dialog) always render unlocked on top
     GuiUnlock();

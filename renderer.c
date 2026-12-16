@@ -111,7 +111,14 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
     const RenderSettings *settings = renderer->settings;
 
     if (settings->showDebugLayer && settings->showStats) {
-        DrawText(TextFormat("FPS: %d | Models: %d", GetFPS(), (int)arrlen(scene->models)), 420, 12, 12, WHITE);
+        float scaleH = (float)settings->height / 900.0f;
+        float scaleW = (float)settings->width / 1280.0f;
+        float uiScale = CLAMP(MIN(scaleH, scaleW), 0.85f, 1.5f);
+        int fontSize = CLAMP((int)roundf(14.0f * uiScale), 12, 22);
+        int pad = MAX(8, (int)roundf(12.0f * uiScale));
+        const char *statsText = TextFormat("FPS: %d | Models: %d", GetFPS(), (int)arrlen(scene->models));
+        int textWidth = MeasureText(statsText, fontSize);
+        DrawText(statsText, settings->width - textWidth - pad, pad, fontSize, WHITE);
     }
 
     // Clear color and Z-buffer before drawing the frame
