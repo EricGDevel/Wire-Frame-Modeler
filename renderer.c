@@ -131,9 +131,11 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
         }
     }
 
+    renderer->activeCamera = NULL;
     if (arrlen(scene->cameras) > 0 && scene->activeCameraIndex >= 0 &&
         scene->activeCameraIndex < arrlen(scene->cameras)) {
-        renderer->viewProj = getCameraViewProj(&scene->cameras[scene->activeCameraIndex], renderer);
+        renderer->activeCamera = &scene->cameras[scene->activeCameraIndex];
+        renderer->viewProj = getCameraViewProj(renderer->activeCamera, renderer);
     }
 
     DrawModelsSolid(scene, renderer);
