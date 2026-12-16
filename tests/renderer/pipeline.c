@@ -246,8 +246,8 @@ static void TestBoundingBox(void) {
     Scene scene = {};
     AddCamera(&scene, MakeDefaultCamera()); // Position (0,0,3), target (0,0,0)
     Model box = MakeTestTriangle(0.0f, 0.0f);
-    box.minBound = (Vec3){-0.5f, -0.5f, -0.5f};
-    box.maxBound = (Vec3){0.5f, 0.5f, 0.5f};
+    box.minBound = (Vec3){-0.2f, -0.2f, -0.2f};
+    box.maxBound = (Vec3){0.2f, 0.2f, 0.2f};
     AddModel(&scene, box);
     scene.activeModelIndex = 0;
 
@@ -263,20 +263,20 @@ static void TestBoundingBox(void) {
     EXPECT_TRUE("BoundingBox: global toggle ON draws pixels even with wireframe OFF", bboxPixels > 0);
 
     Mat4 mvp = getModelTransform(renderer.viewProj, &scene.models[0]);
-    Vec2i centerPx = V4toScreen(M4MulV4(mvp, V3toV4((Vec3){0.0f, 0.0f, 0.5f})), &renderer);
+    Vec2i centerPx = V4toScreen(M4MulV4(mvp, V3toV4((Vec3){0.0f, 0.0f, 0.2f})), &renderer);
     EXPECT_TRUE("BoundingBox: center of front face is empty (no face diagonals)",
                 !Vec4Near(renderer.pixels[centerPx.y * settings.width + centerPx.x], settings.boundingBoxColor));
 
     // Check front-face and back-face edge midpoints
     Vec3 edgeMidpoints[8] = {
-        { 0.0f,  0.5f,  0.5f}, // front top
-        { 0.0f, -0.5f,  0.5f}, // front bottom
-        {-0.5f,  0.0f,  0.5f}, // front left
-        { 0.5f,  0.0f,  0.5f}, // front right
-        { 0.0f,  0.5f, -0.5f}, // back top
-        { 0.0f, -0.5f, -0.5f}, // back bottom
-        {-0.5f,  0.0f, -0.5f}, // back left
-        { 0.5f,  0.0f, -0.5f}, // back right
+        { 0.0f,  0.2f,  0.2f}, // front top
+        { 0.0f, -0.2f,  0.2f}, // front bottom
+        {-0.2f,  0.0f,  0.2f}, // front left
+        { 0.2f,  0.0f,  0.2f}, // front right
+        { 0.0f,  0.2f, -0.2f}, // back top
+        { 0.0f, -0.2f, -0.2f}, // back bottom
+        {-0.2f,  0.0f, -0.2f}, // back left
+        { 0.2f,  0.0f, -0.2f}, // back right
     };
     int hitEdges = 0;
     for (int i = 0; i < 8; ++i) {

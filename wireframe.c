@@ -105,7 +105,7 @@ void DrawCameraPositions(Scene *scene, Renderer *renderer) {
     }
 }
 
-void DrawBoundingBox(Renderer *renderer, Mat4 viewProj, Model *m) {
+void DrawBoundingBox(Renderer *renderer, Mat4 projMat, const Model *m) {
     // Get all 12 cube edges using a 3-bit vertex bitmask (1 bit per coordinate: 0 = min, 1 = max).
     // Only emit an edge along an axis when its bit is 0 (0 -> 1) so each edge is drawn once.
     for (unsigned int i = 0; i < (1u << 3); i++) {
@@ -121,55 +121,82 @@ void DrawBoundingBox(Renderer *renderer, Mat4 viewProj, Model *m) {
             }
             Vec3 endVertex = startVertex;
             endVertex.values[axis] = m->maxBound.values[axis];
-            Draw3DLine(renderer, viewProj, startVertex, endVertex, renderer->settings->boundingBoxColor);
+            Draw3DLine(renderer, projMat, startVertex, endVertex, renderer->settings->boundingBoxColor);
         }
     }
 }
 
+void DrawModelWireframe(Renderer *renderer, Mat4 projMat, const Model *m, Vec4 edgeColor) {
+    for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
+        TriangleFace *f = &m->faces[faceIndex];
+        int aIndex = f->a.v, bIndex = f->b.v, cIndex = f->c.v;
+        if (aIndex == 0 || bIndex == 0 || cIndex == 0) {
+            // TODO: Print warning
+            continue;
+        }
+        if (aIndex > m->vertexCount || bIndex > m->vertexCount || cIndex > m->vertexCount) {
+            // TODO: Print warning
+            continue;
+        }
 
-void DrawModelWireframes(Scene *scene, Renderer *renderer) {
+        // Indexes start from 1 according to obj spec
+        Vec3 a = m->vertices[aIndex - 1], b = m->vertices[bIndex - 1], c = m->vertices[cIndex - 1];
+        Vec4 a4 = M4MulV4(projMat, V3toV4(a));
+        Vec4 b4 = M4MulV4(projMat, V3toV4(b));
+        Vec4 c4 = M4MulV4(projMat, V3toV4(c));
+
+        // Draw visible wireframe lines
+        DrawClipLine(renderer, a4, b4, edgeColor);
+        DrawClipLine(renderer, b4, c4, edgeColor);
+        DrawClipLine(renderer, a4, c4, edgeColor);
+    }
+}
+
+void DrawModelVertexNormals(Renderer *renderer, Mat4 projMat, const Model *m) {
+    // TODO: draw vertex normals using settings->normalLength and settings->vertexNormalColor
+    (void)renderer;
+    (void)projMat;
+    (void)m;
+}
+
+void DrawModelFaceNormals(Renderer *renderer, Mat4 projMat, const Model *m) {
+    // TODO: draw face normals using settings->normalLength and settings->faceNormalColor
+    (void)renderer;
+    (void)projMat;
+    (void)m;
+}
+
+void DrawModelOverlays(Scene *scene, Renderer *renderer) {
     const RenderSettings *settings = renderer->settings;
     int modelLength = arrlen(scene->models);
     for (int modelIndex = 0; modelIndex < modelLength; modelIndex++) {
-        Model *m = &scene->models[modelIndex];
+        const Model *m = &scene->models[modelIndex];
         if (m->hidden) {
             continue;
         }
+
+        bool drawWireframe = settings->showWireframe;
         bool drawBBox = settings->showBoundingBox || m->showBoundingBox;
-        if (!settings->showWireframe && !drawBBox) {
+        bool drawVNorm = m->showVertexNormals;
+        bool drawFNorm = m->showFaceNormals;
+        if (!drawWireframe && !drawBBox && !drawVNorm && !drawFNorm) {
             continue;
         }
+
         Mat4 projMat = getModelTransform(renderer->viewProj, m);
+        if (drawWireframe) {
+            Vec4 edgeColor =
+                (modelIndex == scene->activeModelIndex) ? settings->activeModelColor : settings->wireframeColor;
+            DrawModelWireframe(renderer, projMat, m, edgeColor);
+        }
         if (drawBBox) {
             DrawBoundingBox(renderer, projMat, m);
         }
-        if (!settings->showWireframe) {
-            continue;
+        if (drawVNorm) {
+            DrawModelVertexNormals(renderer, projMat, m);
         }
-        Vec4 edgeColor =
-            (modelIndex == scene->activeModelIndex) ? settings->activeModelColor : settings->wireframeColor;
-        for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
-            TriangleFace *f = &m->faces[faceIndex];
-            int aIndex = f->a.v, bIndex = f->b.v, cIndex = f->c.v;
-            if (aIndex == 0 || bIndex == 0 || cIndex == 0) {
-                // TODO: Print warning
-                continue;
-            }
-            if (aIndex > m->vertexCount || bIndex > m->vertexCount || cIndex > m->vertexCount) {
-                // TODO: Print warning
-                continue;
-            }
-
-            // Indexes start from 1 according to obj spec
-            Vec3 a = m->vertices[aIndex - 1], b = m->vertices[bIndex - 1], c = m->vertices[cIndex - 1];
-            Vec4 a4 = M4MulV4(projMat, V3toV4(a));
-            Vec4 b4 = M4MulV4(projMat, V3toV4(b));
-            Vec4 c4 = M4MulV4(projMat, V3toV4(c));
-
-            // Draw visible wireframe lines
-            DrawClipLine(renderer, a4, b4, edgeColor);
-            DrawClipLine(renderer, b4, c4, edgeColor);
-            DrawClipLine(renderer, a4, c4, edgeColor);
+        if (drawFNorm) {
+            DrawModelFaceNormals(renderer, projMat, m);
         }
     }
 }

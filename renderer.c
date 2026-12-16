@@ -126,7 +126,7 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
     }
 
     DrawModelsSolid(scene, renderer);
-    DrawModelWireframes(scene, renderer);
+    DrawModelOverlays(scene, renderer);
 
     if (settings->showCameras) {
         DrawCameraPositions(scene, renderer);
