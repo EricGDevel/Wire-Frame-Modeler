@@ -266,6 +266,31 @@ static void TestScientificNotationVertices(void) {
     FreeModel(&m);
 }
 
+static void TestQuadFaceTriangulation(void) {
+    const char *obj =
+        "v 0 0 0\n"
+        "v 1 0 0\n"
+        "v 1 1 0\n"
+        "v 0 1 0\n"
+        "f 1/1/1 2/2/2 3/3/3 4/4/4\n";
+
+    Model m = LoadModelFromStr(obj);
+    EXPECT_INT("Quad face: triangulated into 2 faces", m.faceCount, 2);
+    if (m.faceCount == 2) {
+        EXPECT_FACE_ELEM("Quad tri 0.a", m.faces[0].a, ((FaceElement){1, 1, 1}));
+        EXPECT_FACE_ELEM("Quad tri 0.b", m.faces[0].b, ((FaceElement){2, 2, 2}));
+        EXPECT_FACE_ELEM("Quad tri 0.c", m.faces[0].c, ((FaceElement){3, 3, 3}));
+        EXPECT_FACE_ELEM("Quad tri 1.a", m.faces[1].a, ((FaceElement){1, 1, 1}));
+        EXPECT_FACE_ELEM("Quad tri 1.b", m.faces[1].b, ((FaceElement){3, 3, 3}));
+        EXPECT_FACE_ELEM("Quad tri 1.c", m.faces[1].c, ((FaceElement){4, 4, 4}));
+    }
+    FreeModel(&m);
+
+    Model teapot = LoadModelFromObjFile("models/utah_teapot.obj");
+    EXPECT_INT("Utah teapot: all quad+tri faces triangulated to 35634 triangles", teapot.faceCount, 35634);
+    FreeModel(&teapot);
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR); // Silence expected OBJ loader warnings during edge-case tests
     PrintSuiteHeader("Running Model & OBJ Loader Unit Tests");
@@ -280,6 +305,7 @@ int main(void) {
     TestObjEdgeCasesFormattingAndComments();
     TestFacesVertexOnlySpec();
     TestScientificNotationVertices();
+    TestQuadFaceTriangulation();
 
     return TestSummary();
 }

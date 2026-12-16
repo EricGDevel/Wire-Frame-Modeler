@@ -178,19 +178,33 @@ cleanup:
     return e;
 }
 
-// Currently assume that all faces are triangles (have exactly 3 verticies)
-// TODO: Create generic face struct that contains dynamic array of FaceElements
-// and update parsing logic
-static TriangleFace ParseFace(const char *str, int *start, int len) {
-    TriangleFace f;
+// Parses a face line (triangles, quads, or convex n-gons) and fan-triangulates it into model->faces.
+static void ParseFaceIntoTriangles(const char *str, int *start, int len, TriangleFace **faces) {
+    FaceElement elems[64];
+    int count = 0;
     int i = *start;
 
-    for (int elem = 0; elem < 3; elem++) {
-        f.elements[elem] = ParseNextFaceElement(str, &i, len);
+    while (i < len && count < 64) {
+        while (i < len && (str[i] == ' ' || str[i] == '\t' || str[i] == '\r')) {
+            ++i;
+        }
+        if (i >= len || str[i] == '\n' || str[i] == '#') {
+            break;
+        }
+        int prev = i;
+        FaceElement e = ParseNextFaceElement(str, &i, len);
+        if (i == prev || e.v == 0) {
+            break;
+        }
+        elems[count++] = e;
+    }
+
+    for (int k = 1; k + 1 < count; ++k) {
+        TriangleFace tri = {.a = elems[0], .b = elems[k], .c = elems[k + 1]};
+        arrput(*faces, tri);
     }
 
     *start = i;
-    return f;
 }
 
 
@@ -257,8 +271,7 @@ static Model LoadModel(const char *data, int dataSize) {
 
             case 'f': {
                 ++i;
-                TriangleFace f = ParseFace(data, &i, dataSize);
-                arrput(model.faces, f);
+                ParseFaceIntoTriangles(data, &i, dataSize, &model.faces);
                 break;
             }
 
