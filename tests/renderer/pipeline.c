@@ -454,6 +454,77 @@ static void TestFaceNormalsDrawing(void) {
     free(renderer.pixels);
 }
 
+static void TestVertexNormalsDrawing(void) {
+    RenderSettings settings;
+    Renderer renderer = MakeTestRenderer(&settings, 240, 240);
+    settings.showWireframe = false;
+    settings.showSolid = false;
+    settings.showBoundingBox = false;
+    settings.normalLength = 0.25f;
+
+    Scene scene = {};
+    AddCamera(&scene, MakeDefaultCamera()); // Position (0,0,3), target (0,0,0)
+
+    const char *obj = "v -0.2 -0.2 0.0\n"
+                      "v  0.2 -0.2 0.0\n"
+                      "v  0.0  0.2 0.0\n"
+                      "vn -1.0 0.0 0.0\n"
+                      "vn  1.0 0.0 0.0\n"
+                      "vn  0.0 1.0 0.0\n"
+                      "f 1//1 2//2 3//3\n";
+    Model tri = LoadModelFromStr(obj);
+    AddModel(&scene, tri);
+    scene.activeModelIndex = 0;
+
+    // 1. Toggle OFF: 0 vertex-normal pixels
+    scene.models[0].showVertexNormals = false;
+    RenderScene(&scene, &renderer, 0.0);
+    EXPECT_INT("VertexNormals: toggle OFF draws 0 pixels", CountPixelsWithColor(&renderer, settings.vertexNormalColor),
+               0);
+
+    // 2. Toggle ON: draws all 3 corner normal rays even with wireframe OFF
+    scene.models[0].showVertexNormals = true;
+    RenderScene(&scene, &renderer, 0.0);
+    int shortCount = CountPixelsWithColor(&renderer, settings.vertexNormalColor);
+    EXPECT_TRUE("VertexNormals: toggle ON draws pixels even with wireframe OFF", shortCount > 0);
+
+    int hitNormals = 0;
+    for (int i = 0; i < 3; ++i) {
+        Vec3 midPoint = V3Add(tri.vertices[i], V3MulS(tri.normals[i], settings.normalLength * 0.5f));
+        Vec2i midPx = V4toScreen(M4MulV4(renderer.viewProj, V3toV4(midPoint)), &renderer);
+        if (HasColorNearPoint(&renderer, midPx, settings.vertexNormalColor, 1)) {
+            hitNormals++;
+        }
+    }
+    EXPECT_INT("VertexNormals: all 3 vertex normal ray midpoints are colored", hitNormals, 3);
+
+    // 3. Longer normalLength draws more pixels
+    settings.normalLength = 0.6f;
+    RenderScene(&scene, &renderer, 0.0);
+    int longCount = CountPixelsWithColor(&renderer, settings.vertexNormalColor);
+    EXPECT_TRUE("VertexNormals: larger normalLength draws longer lines", longCount > shortCount);
+
+    // 4. Hidden model draws 0 vertex-normal pixels
+    scene.models[0].hidden = true;
+    RenderScene(&scene, &renderer, 0.0);
+    EXPECT_INT("VertexNormals: hidden model draws 0 pixels",
+               CountPixelsWithColor(&renderer, settings.vertexNormalColor), 0);
+
+    // 5. Model without vn safely draws 0 pixels
+    RemoveModel(&scene, 0);
+    Model noVn = LoadModelFromStr("v -0.2 -0.2 0\nv 0.2 -0.2 0\nv 0 0.2 0\nf 1 2 3\n");
+    noVn.showVertexNormals = true;
+    AddModel(&scene, noVn);
+    RenderScene(&scene, &renderer, 0.0);
+    EXPECT_INT("VertexNormals: model without vn safely draws 0 pixels",
+               CountPixelsWithColor(&renderer, settings.vertexNormalColor), 0);
+
+    RemoveModel(&scene, 0);
+    arrfree(scene.models);
+    arrfree(scene.cameras);
+    free(renderer.pixels);
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR);
     PrintSuiteHeader("Running Renderer, Color & Frustum Culling Unit Tests");
@@ -466,6 +537,7 @@ int main(void) {
     TestClipToNDCAndDrawNDCLine();
     TestLiangBarskyClipper();
     TestFaceNormalsDrawing();
+    TestVertexNormalsDrawing();
 
     return TestSummary();
 }
