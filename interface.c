@@ -10,14 +10,51 @@
 #define GUI_WINDOW_FILE_DIALOG_IMPLEMENTATION
 #include <gui_window_file_dialog.h> // For file dialogs
 
-// enums
-typedef enum FileDialogOperaion {
+typedef enum FileDialogOperation {
     FILE_DIALOG_LOAD_MODEL = 1,
-} FileDialogOperaion;
+} FileDialogOperation;
 
-//
-// Provided helper functions
-//
+// Shared per-frame UI layout and interaction state passed to section helpers.
+typedef struct UiContext {
+    RenderSettings *settings;
+    Scene *scene;
+
+    int margin;
+    int uiLeft;
+    int uiTop;
+    int uiWidth;
+    int iconButtonSize;
+    Rectangle uiRect;
+
+    int *activeBoxId;
+    int boxCounter;
+    bool activateBox;
+    const char *tooltip;
+
+    Vec4 **colorPickerValue;
+    Vec3 **colorPickerValue3;
+    int *colorPickerX;
+    int *colorPickerY;
+
+    GuiWindowFileDialogState *fileDialogState;
+    FileDialogOperation *fileDialogOperation;
+
+    bool *showInterface;
+    bool *controlActiveModel;
+    bool *relativeToCamera;
+} UiContext;
+
+typedef struct ScrollListState {
+    Rectangle contentRect;
+    int scrollTop;
+    int rowHeight;
+    bool lockedOutside;
+} ScrollListState;
+
+// ============================================================================
+// Low-level numeric edit boxes & tooltip helpers
+// ============================================================================
+
 static Rectangle IntBox(int *value, bool *editMode, bool *dragging, char *textValue, int textValueCap, float *left,
                         int uiTop) {
     Rectangle rect = (Rectangle){*left, uiTop, 40, 16};
@@ -36,12 +73,10 @@ static Rectangle IntBox(int *value, bool *editMode, bool *dragging, char *textVa
     if (*dragging) {
         if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
             Vector2 delta = GetMouseDelta();
-
             if (IsKeyDown(KEY_LEFT_SHIFT)) {
                 delta.y *= 10;
             }
             *value -= (int)(delta.y / 2.f);
-
             snprintf(textValue, textValueCap, "%i", *value);
         } else {
             *dragging = false;
@@ -53,14 +88,11 @@ static Rectangle IntBox(int *value, bool *editMode, bool *dragging, char *textVa
 
     if (!(*editMode)) {
         snprintf(textValue, textValueCap, "%i", *value);
-    } else {
-        if (IsKeyPressed(KEY_BACKSPACE) && (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))) {
-            memset(textValue, '\0', textValueCap);
-        }
+    } else if (IsKeyPressed(KEY_BACKSPACE) && (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))) {
+        memset(textValue, '\0', textValueCap);
     }
 
     GuiValueBoxInt(rect, NULL, textValue, textValueCap, value, *editMode);
-
     return rect;
 }
 
@@ -82,12 +114,10 @@ static Rectangle FloatBox(float *value, bool *editMode, bool *dragging, char *te
     if (*dragging) {
         if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
             Vector2 delta = GetMouseDelta();
-
             if (IsKeyDown(KEY_LEFT_SHIFT)) {
                 delta.y *= 10;
             }
             *value -= delta.y * 0.01f;
-
             snprintf(textValue, textValueCap, "%2.2f", *value);
         } else {
             *dragging = false;
@@ -99,93 +129,64 @@ static Rectangle FloatBox(float *value, bool *editMode, bool *dragging, char *te
 
     if (!(*editMode)) {
         snprintf(textValue, textValueCap, "%2.2f", *value);
-    } else {
-        if (IsKeyPressed(KEY_BACKSPACE) && (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))) {
-            memset(textValue, '\0', textValueCap);
-        }
+    } else if (IsKeyPressed(KEY_BACKSPACE) && (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL))) {
+        memset(textValue, '\0', textValueCap);
     }
-    GuiValueBoxFloat(rect, NULL, textValue, textValueCap, value, *editMode);
 
+    GuiValueBoxFloat(rect, NULL, textValue, textValueCap, value, *editMode);
     return rect;
 }
 
-// Macros for adding float/int edit boxes that can be changed by dragging up/down with the mouse,
-// or manually with the keyboard. The 'left' parameter is automatically incremented with the box width.
-// The reason those are macros and not functions, is that the statet of the box needs to stay persistant,
-// and the macros are copied into place by the preprocessors so each static variable here has it's own
-// place in memory and not collide with other boxes data.
-#define BOX_FLOAT(x, left, top, tip)                                                                                   \
+// Macros keep per-widget static dragging/text buffers unique to each call site.
+#define BOX_VALUE(ui, boxFn, x, left, top, tip)                                                                        \
     do {                                                                                                               \
-        float *value = x;                                                                                              \
-        int boxId = boxCounter++;                                                                                      \
+        int boxId = (ui)->boxCounter++;                                                                                \
         static bool dragging = false;                                                                                  \
-        bool editMode = (boxId == activeBoxId);                                                                        \
-        if (activateBox && editMode) {                                                                                 \
-            activateBox = false;                                                                                       \
+        bool editMode = (boxId == *(ui)->activeBoxId);                                                                 \
+        if ((ui)->activateBox && editMode) {                                                                           \
+            (ui)->activateBox = false;                                                                                 \
         }                                                                                                              \
         bool guiLocked = editMode && GuiIsLocked();                                                                    \
-        if (guiLocked)                                                                                                 \
+        if (guiLocked) {                                                                                               \
             GuiUnlock();                                                                                               \
-                                                                                                                       \
+        }                                                                                                              \
         static char textValue[RAYGUI_VALUEBOX_MAX_CHARS + 1] = {0};                                                    \
-        Rectangle rect = FloatBox(value, &editMode, &dragging, textValue, sizeof(textValue), left, top);               \
+        Rectangle rect = boxFn((x), &editMode, &dragging, textValue, sizeof(textValue), (left), (top));                \
         if (editMode) {                                                                                                \
-            activeBoxId = boxId;                                                                                       \
+            *(ui)->activeBoxId = boxId;                                                                                \
             GuiLock();                                                                                                 \
-        } else if (boxId == activeBoxId) {                                                                             \
-            activeBoxId = -1;                                                                                          \
+        } else if (boxId == *(ui)->activeBoxId) {                                                                      \
+            *(ui)->activeBoxId = -1;                                                                                   \
         }                                                                                                              \
         if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {                                      \
-            tooltip = tip;                                                                                             \
+            (ui)->tooltip = (tip);                                                                                     \
         }                                                                                                              \
-        if (guiLocked)                                                                                                 \
+        if (guiLocked) {                                                                                               \
             GuiLock();                                                                                                 \
-    } while (0)
-
-#define BOX_FLOAT_CLAMP0(x, left, top, tip)                                                                            \
-    do {                                                                                                               \
-        BOX_FLOAT(x, left, top, tip);                                                                                  \
-        *x = MAX(*x, 0.f);                                                                                             \
-    } while (0)
-
-#define BOX_FLOAT_CLAMP01(x, left, top, tip)                                                                           \
-    do {                                                                                                               \
-        BOX_FLOAT(x, left, top, tip);                                                                                  \
-        *x = CLAMP(*x, 0.f, 1.f);                                                                                      \
-    } while (0)
-
-#define BOX_INT(x, left, top, tip)                                                                                     \
-    do {                                                                                                               \
-        int *value = x;                                                                                                \
-        int boxId = boxCounter++;                                                                                      \
-        static bool dragging = false;                                                                                  \
-        bool editMode = (boxId == activeBoxId);                                                                        \
-        if (activateBox && editMode) {                                                                                 \
-            activateBox = false;                                                                                       \
         }                                                                                                              \
-        bool guiLocked = editMode && GuiIsLocked();                                                                    \
-        if (guiLocked)                                                                                                 \
-            GuiUnlock();                                                                                               \
-                                                                                                                       \
-        static char textValue[RAYGUI_VALUEBOX_MAX_CHARS + 1] = {0};                                                    \
-        Rectangle rect = IntBox(value, &editMode, &dragging, textValue, sizeof(textValue), left, top);                 \
-        if (editMode) {                                                                                                \
-            activeBoxId = boxId;                                                                                       \
-            GuiLock();                                                                                                 \
-        } else if (boxId == activeBoxId) {                                                                             \
-            activeBoxId = -1;                                                                                          \
-        }                                                                                                              \
-        if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {                                      \
-            tooltip = tip;                                                                                             \
-        }                                                                                                              \
-        if (guiLocked)                                                                                                 \
-            GuiLock();                                                                                                 \
     } while (0)
 
-#define BOX_INT_CLAMP(x, min, max, left, top, tip)                                                                     \
+#define BOX_FLOAT(ui, x, left, top, tip) BOX_VALUE(ui, FloatBox, x, left, top, tip)
+
+#define BOX_FLOAT_CLAMP0(ui, x, left, top, tip)                                                                        \
     do {                                                                                                               \
-        BOX_INT(x, left, top, tip);                                                                                    \
-        *x = CLAMP(*x, min, max);                                                                                      \
+        BOX_FLOAT(ui, x, left, top, tip);                                                                              \
+        *(x) = MAX(*(x), 0.f);                                                                                         \
+    } while (0)
+
+#define BOX_INT(ui, x, left, top, tip) BOX_VALUE(ui, IntBox, x, left, top, tip)
+
+#define BOX_INT_CLAMP(ui, x, minVal, maxVal, left, top, tip)                                                           \
+    do {                                                                                                               \
+        BOX_INT(ui, x, left, top, tip);                                                                                \
+        *(x) = CLAMP(*(x), (minVal), (maxVal));                                                                        \
+    } while (0)
+
+#define BOX_VEC3(ui, vecPtr, left, top, tipX, tipY, tipZ)                                                              \
+    do {                                                                                                               \
+        BOX_FLOAT(ui, &(vecPtr)->x, left, top, tipX);                                                                  \
+        BOX_FLOAT(ui, &(vecPtr)->y, left, top, tipY);                                                                  \
+        BOX_FLOAT(ui, &(vecPtr)->z, left, top, tipZ);                                                                  \
     } while (0)
 
 static void Tooltip(const char *label, int x, int y) {
@@ -201,7 +202,10 @@ static void Tooltip(const char *label, int x, int y) {
     GuiDisableTooltip();
 }
 
-// Helper: Recompute camera target and up vectors from Position and Euler rotation
+// ============================================================================
+// Camera & movement math helpers (exported via interface.h)
+// ============================================================================
+
 static void SyncCameraVectorsFromRotation(Camera *cam) {
     if (!cam) {
         return;
@@ -217,7 +221,6 @@ static void SyncCameraVectorsFromRotation(Camera *cam) {
     cam->up = V3Normalize(up);
 }
 
-// Helper: Aim camera target, up, and Euler angles (pitch = rotation.x, yaw = rotation.y) at targetPos
 void FocusCameraOnPoint(Camera *cam, Vec3 targetPos) {
     if (!cam) {
         return;
@@ -230,8 +233,6 @@ void FocusCameraOnPoint(Camera *cam, Vec3 targetPos) {
     cam->target = targetPos;
     dir = V3DivS(dir, dist);
 
-    // Standard camera looking down -Z at rotation (0, 0, 0):
-    // yaw around Y, pitch around X
     cam->rotation.x = asinf(CLAMP(dir.y, -1.0f, 1.0f));
     cam->rotation.y = atan2f(-dir.x, -dir.z);
     cam->rotation.z = 0.0f;
@@ -240,7 +241,6 @@ void FocusCameraOnPoint(Camera *cam, Vec3 targetPos) {
     cam->up = V3Normalize(M3MulV3(basis, (Vec3){0.0f, 1.0f, 0.0f}));
 }
 
-// Helper: Transform a local movement delta into camera-relative world axes if relativeToCamera is enabled
 Vec3 TransformDeltaByCamera(Vec3 localDelta, const Camera *cam, bool relativeToCamera) {
     if (!relativeToCamera || !cam) {
         return localDelta;
@@ -248,33 +248,1159 @@ Vec3 TransformDeltaByCamera(Vec3 localDelta, const Camera *cam, bool relativeToC
     Mat3 camBasis = GetRotationM3(cam->rotation);
     return M3MulV3(camBasis, localDelta);
 }
-// Helper functions end
 
-//
-// Handling controls and creating the GUI
-//
-void CreateInterface(RenderSettings *settings, Scene *scene) {
-    static bool styleInitialized = false;
-    if (!styleInitialized) {
-        GuiSetStyle(DEFAULT, BACKGROUND_COLOR, 0xf2f4f7ff);
-        GuiSetStyle(DEFAULT, BASE_COLOR_NORMAL, 0xe4e8eeff);
-        GuiSetStyle(DEFAULT, BORDER_COLOR_NORMAL, 0xb8c2ceff);
-        GuiSetStyle(DEFAULT, TEXT_COLOR_NORMAL, 0x2e3440ff);
-        GuiSetStyle(DEFAULT, BASE_COLOR_FOCUSED, 0xd4e2ecff);
-        GuiSetStyle(DEFAULT, BORDER_COLOR_FOCUSED, 0x7b9bb8ff);
-        GuiSetStyle(DEFAULT, TEXT_COLOR_FOCUSED, 0x243447ff);
-        GuiSetStyle(DEFAULT, BASE_COLOR_PRESSED, 0xb8d4c8ff);
-        GuiSetStyle(DEFAULT, BORDER_COLOR_PRESSED, 0x6b9a87ff);
-        GuiSetStyle(DEFAULT, TEXT_COLOR_PRESSED, 0x1e332bff);
-        GuiSetStyle(DEFAULT, LINE_COLOR, 0x7c8a99ff);
-        styleInitialized = true;
+// ============================================================================
+// Reusable UI layout & widget helpers
+// ============================================================================
+
+static void InitGuiTheme(void) {
+    static bool initialized = false;
+    if (initialized) {
+        return;
+    }
+    GuiSetStyle(DEFAULT, BACKGROUND_COLOR, 0xf2f4f7ff);
+    GuiSetStyle(DEFAULT, BASE_COLOR_NORMAL, 0xe4e8eeff);
+    GuiSetStyle(DEFAULT, BORDER_COLOR_NORMAL, 0xb8c2ceff);
+    GuiSetStyle(DEFAULT, TEXT_COLOR_NORMAL, 0x2e3440ff);
+    GuiSetStyle(DEFAULT, BASE_COLOR_FOCUSED, 0xd4e2ecff);
+    GuiSetStyle(DEFAULT, BORDER_COLOR_FOCUSED, 0x7b9bb8ff);
+    GuiSetStyle(DEFAULT, TEXT_COLOR_FOCUSED, 0x243447ff);
+    GuiSetStyle(DEFAULT, BASE_COLOR_PRESSED, 0xb8d4c8ff);
+    GuiSetStyle(DEFAULT, BORDER_COLOR_PRESSED, 0x6b9a87ff);
+    GuiSetStyle(DEFAULT, TEXT_COLOR_PRESSED, 0x1e332bff);
+    GuiSetStyle(DEFAULT, LINE_COLOR, 0x7c8a99ff);
+    initialized = true;
+}
+
+static void SetTooltipIfHovered(UiContext *ui, Rectangle rect, const char *tip) {
+    if (tip != NULL && !GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
+        ui->tooltip = tip;
+    }
+}
+
+static bool DrawSectionHeader(UiContext *ui, const char *title, bool *expanded) {
+    Rectangle checkRect = (Rectangle){ui->uiLeft - ui->margin / 2, ui->uiTop + ui->margin / 2, ui->margin, ui->margin};
+    GuiCheckBox(checkRect, NULL, expanded);
+    GuiLine((Rectangle){ui->uiLeft + ui->margin, ui->uiTop + ui->margin, ui->uiWidth - ui->margin * 2, 0}, title);
+    ui->uiTop += 2 * ui->margin;
+    return *expanded;
+}
+
+static void DrawRowLabel(float *left, float top, float width, const char *text) {
+    Rectangle rect = (Rectangle){*left, top, width, 16};
+    GuiDrawText(text, rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+    *left += width + 2;
+}
+
+static void DrawColorSwatchV4(UiContext *ui, Rectangle rect, int inset, Vec4 *color, const char *tip) {
+    SetTooltipIfHovered(ui, rect, tip);
+    if (GuiButton(rect, NULL)) {
+        *ui->colorPickerValue = color;
+        *ui->colorPickerValue3 = NULL;
+        *ui->colorPickerX = (int)(rect.x + rect.width) + 8;
+        *ui->colorPickerY = (int)rect.y + 8;
+    }
+    GuiDrawRectangle((Rectangle){rect.x + inset, rect.y + inset, rect.width - 2 * inset, rect.height - 2 * inset}, 1,
+                     GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)), ColorFromV4(*color));
+}
+
+static void DrawColorSwatchV3(UiContext *ui, Rectangle rect, int inset, Vec3 *color, const char *tip, bool clickable) {
+    SetTooltipIfHovered(ui, rect, tip);
+    if (GuiButton(rect, NULL) && clickable) {
+        *ui->colorPickerValue = NULL;
+        *ui->colorPickerValue3 = color;
+        *ui->colorPickerX = (int)(rect.x + rect.width) + 8;
+        *ui->colorPickerY = (int)rect.y + 8;
+    }
+    Vec4 preview = {color->r, color->g, color->b, 1.0f};
+    GuiDrawRectangle((Rectangle){rect.x + inset, rect.y + inset, rect.width - 2 * inset, rect.height - 2 * inset}, 1,
+                     GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)), ColorFromV4(preview));
+}
+
+static void DrawDisabledOverlay(UiContext *ui, float controlTop, const char *message) {
+    Rectangle rect = (Rectangle){ui->uiLeft - ui->margin, controlTop - ui->margin / 2, ui->uiWidth,
+                                 ui->uiTop - controlTop + ui->margin / 2};
+    int prevAlign = GuiGetStyle(DEFAULT, TEXT_ALIGNMENT_VERTICAL);
+    GuiSetStyle(DEFAULT, TEXT_ALIGNMENT_VERTICAL, TEXT_ALIGN_MIDDLE);
+
+    Color backColor = GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_DISABLED));
+    backColor.a = 230;
+    GuiDrawRectangle(rect, 2, GetColor(GuiGetStyle(BORDER, BORDER_COLOR_DISABLED)), backColor);
+    GuiDrawText(message, rect, TEXT_ALIGN_CENTER, GetColor(GuiGetStyle(DEFAULT, TEXT_COLOR_DISABLED)));
+
+    GuiSetStyle(DEFAULT, TEXT_ALIGNMENT_VERTICAL, prevAlign);
+}
+
+static ScrollListState BeginScrollList(UiContext *ui, int itemCount, int visibleRows, int rowHeight, int bottomPad,
+                                       Vector2 *scroll, Rectangle *panelView) {
+    Rectangle scrollRect =
+        (Rectangle){ui->uiLeft - 1, ui->uiTop - 1, ui->uiWidth - 2 * ui->margin + 2, visibleRows * (rowHeight + 2)};
+    Rectangle contentRect = scrollRect;
+    contentRect.x += 1;
+    contentRect.y += 1;
+    int scrollBarWidth = GuiGetStyle(LISTVIEW, SCROLLBAR_WIDTH) + 2 * GuiGetStyle(DEFAULT, BORDER_WIDTH);
+    contentRect.width -= scrollBarWidth + 2;
+    contentRect.height = itemCount * (rowHeight + 2);
+
+    GuiScrollPanel(scrollRect, NULL, contentRect, scroll, panelView);
+
+    if (contentRect.height < scrollRect.height) {
+        GuiDrawRectangle((Rectangle){scrollRect.x + scrollRect.width - scrollBarWidth, scrollRect.y + 1,
+                                     scrollBarWidth - 1, scrollRect.height - 2},
+                         0, WHITE, GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_NORMAL)));
     }
 
-    static bool showInterface = true;
-    static bool controlActiveModel = false; // false = control active camera (default), true = control active model
-    static bool relativeToCamera = false; // false = World coordinates, true = Relative to active camera
+    ui->uiTop += (int)scrollRect.height + bottomPad;
 
-    // Ensure at least one camera exists
+    bool lockOutside = !CheckCollisionPointRec(GetMousePosition(), scrollRect) && !GuiIsLocked();
+    if (lockOutside) {
+        GuiLock();
+    }
+    BeginScissorMode(panelView->x, panelView->y, panelView->width, panelView->height);
+
+    return (ScrollListState){
+        .contentRect = contentRect,
+        .scrollTop = (int)(contentRect.y + scroll->y),
+        .rowHeight = rowHeight,
+        .lockedOutside = lockOutside,
+    };
+}
+
+static void EndScrollList(const ScrollListState *list) {
+    EndScissorMode();
+    if (list->lockedOutside) {
+        GuiUnlock();
+    }
+}
+
+static bool DrawSelectableListItem(Rectangle rect, const char *label, bool active) {
+    bool hovered = !GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect);
+    bool clicked = hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+
+    Color backColor = GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR));
+    Color textColor = GetColor(GuiGetStyle(DEFAULT, TEXT));
+    int border = hovered ? 2 : 0;
+    if (active) {
+        backColor = GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_PRESSED));
+        textColor = GetColor(GuiGetStyle(DEFAULT, TEXT_COLOR_PRESSED));
+    } else if (hovered) {
+        backColor = GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_FOCUSED));
+        textColor = GetColor(GuiGetStyle(DEFAULT, TEXT_COLOR_FOCUSED));
+    }
+
+    GuiDrawRectangle(rect, border, GetColor(GuiGetStyle(DEFAULT, BORDER_COLOR_FOCUSED)), backColor);
+    GuiDrawText(label, rect, TEXT_ALIGN_LEFT, textColor);
+    return clicked;
+}
+
+static Model *GetActiveModel(Scene *scene) {
+    if (arrlen(scene->models) > 0 && scene->activeModelIndex >= 0 && scene->activeModelIndex < arrlen(scene->models)) {
+        return &scene->models[scene->activeModelIndex];
+    }
+    return NULL;
+}
+
+static Camera *GetActiveCamera(Scene *scene) {
+    if (arrlen(scene->cameras) > 0 && scene->activeCameraIndex >= 0 &&
+        scene->activeCameraIndex < arrlen(scene->cameras)) {
+        return &scene->cameras[scene->activeCameraIndex];
+    }
+    return NULL;
+}
+
+static LightSource *GetActiveLight(Scene *scene) {
+    if (arrlen(scene->lights) > 0 && scene->activeLightIndex >= 0 && scene->activeLightIndex < arrlen(scene->lights)) {
+        return &scene->lights[scene->activeLightIndex];
+    }
+    return NULL;
+}
+
+// ============================================================================
+// Keyboard & mouse viewport input handling
+// ============================================================================
+
+static void ApplyTranslationDelta(Vec3 *targetPos, Camera *activeCam, bool controlActiveModel, Vec3 localDelta,
+                                  bool relativeToCamera) {
+    Vec3 worldDelta = TransformDeltaByCamera(localDelta, activeCam, relativeToCamera);
+    *targetPos = V3Add(*targetPos, worldDelta);
+    if (!controlActiveModel && activeCam != NULL) {
+        activeCam->target = V3Add(activeCam->target, worldDelta);
+    }
+}
+
+static void ApplyRotationDelta(Vec3 *targetRot, Camera *activeCam, bool controlActiveModel, Vec3 localDelta,
+                               bool relativeToCamera) {
+    Vec3 worldRotDelta = TransformDeltaByCamera(localDelta, activeCam, relativeToCamera);
+    *targetRot = V3Add(*targetRot, worldRotDelta);
+    if (!controlActiveModel && activeCam != NULL) {
+        SyncCameraVectorsFromRotation(activeCam);
+    }
+}
+
+static void HandleSceneInput(UiContext *ui) {
+    if (GuiIsLocked()) {
+        return;
+    }
+
+    if (IsKeyPressed(KEY_TAB)) {
+        ui->activateBox = true;
+        *ui->activeBoxId += (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) ? -1 : 1;
+    }
+    if (IsKeyPressed(KEY_ESCAPE)) {
+        *ui->activeBoxId = -1;
+        ui->activateBox = false;
+    }
+    if (*ui->activeBoxId != -1) {
+        GuiLock();
+        return;
+    }
+
+    Scene *scene = ui->scene;
+    if (IsKeyPressed(KEY_GRAVE)) {
+        *ui->showInterface = !(*ui->showInterface);
+    }
+    if (IsKeyPressed(KEY_M)) {
+        *ui->controlActiveModel = !(*ui->controlActiveModel);
+    }
+    if (IsKeyPressed(KEY_G)) {
+        *ui->relativeToCamera = !(*ui->relativeToCamera);
+    }
+
+    Camera *activeCam = GetActiveCamera(scene);
+    Model *activeMod = GetActiveModel(scene);
+    bool controlMod = *ui->controlActiveModel;
+    bool relCam = *ui->relativeToCamera;
+
+    if (IsKeyPressed(KEY_F) && activeCam != NULL && activeMod != NULL) {
+        FocusCameraOnPoint(activeCam, activeMod->position);
+    }
+
+    Vec3 *targetPos = NULL;
+    Vec3 *targetRot = NULL;
+    if (controlMod && activeMod != NULL) {
+        targetPos = &activeMod->position;
+        targetRot = &activeMod->rotation;
+    } else if (!controlMod && activeCam != NULL) {
+        targetPos = &activeCam->Position;
+        targetRot = &activeCam->rotation;
+    }
+    if (targetPos == NULL || targetRot == NULL) {
+        return;
+    }
+
+    Vec3 prevModPos = activeMod ? activeMod->position : (Vec3){0};
+    Vec3 prevModRot = activeMod ? activeMod->rotation : (Vec3){0};
+    Vec3 prevModScale = activeMod ? activeMod->scale : (Vec3){0};
+
+    float dt = GetFrameTime();
+    if (dt <= 0.0f) {
+        dt = 1.0f / 60.0f;
+    }
+    float stepScale = (scene->step > 0.0f) ? scene->step : 1.0f;
+    float speedMult = (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) ? 3.0f : 1.0f;
+    float step = stepScale * speedMult * dt;
+
+    // Keyboard translation: WASD + Space (up) + Ctrl (down)
+    Vec3 moveDelta = {0.0f, 0.0f, 0.0f};
+    if (IsKeyDown(KEY_D)) {
+        moveDelta.x += step;
+    }
+    if (IsKeyDown(KEY_A)) {
+        moveDelta.x -= step;
+    }
+    if (IsKeyDown(KEY_SPACE)) {
+        moveDelta.y += step;
+    }
+    if (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)) {
+        moveDelta.y -= step;
+    }
+    if (IsKeyDown(KEY_W)) {
+        moveDelta.z -= step;
+    }
+    if (IsKeyDown(KEY_S)) {
+        moveDelta.z += step;
+    }
+    if (V3LengthSquared(moveDelta) > EPSILON) {
+        ApplyTranslationDelta(targetPos, activeCam, controlMod, moveDelta, relCam);
+    }
+
+    // Keyboard rotation: Arrows (pitch/yaw) + Q/E (roll)
+    Vec3 rotDelta = {0.0f, 0.0f, 0.0f};
+    if (IsKeyDown(KEY_UP)) {
+        rotDelta.x -= step;
+    }
+    if (IsKeyDown(KEY_DOWN)) {
+        rotDelta.x += step;
+    }
+    if (IsKeyDown(KEY_LEFT)) {
+        rotDelta.y += step;
+    }
+    if (IsKeyDown(KEY_RIGHT)) {
+        rotDelta.y -= step;
+    }
+    if (IsKeyDown(KEY_Q)) {
+        rotDelta.z += step;
+    }
+    if (IsKeyDown(KEY_E)) {
+        rotDelta.z -= step;
+    }
+    if (V3LengthSquared(rotDelta) > EPSILON) {
+        ApplyRotationDelta(targetRot, activeCam, controlMod, rotDelta, relCam);
+    }
+
+    // Zoom: '+' and '-'
+    bool zoomIn = IsKeyDown(KEY_EQUAL) || IsKeyDown(KEY_KP_ADD);
+    bool zoomOut = IsKeyDown(KEY_MINUS) || IsKeyDown(KEY_KP_SUBTRACT);
+    if (zoomIn || zoomOut) {
+        float zoomFactor = MAX(0.01f, 1.0f + (zoomIn ? 1.0f : -1.0f) * step);
+        if (controlMod && activeMod != NULL) {
+            activeMod->scale = V3MulS(activeMod->scale, zoomFactor);
+        } else if (!controlMod && activeCam != NULL) {
+            if (activeCam->pType == PTPerspective) {
+                activeCam->fov = CLAMP(activeCam->fov / zoomFactor, 0.05f, 3.0f);
+            } else {
+                activeCam->left /= zoomFactor;
+                activeCam->right /= zoomFactor;
+                activeCam->bottom /= zoomFactor;
+                activeCam->top /= zoomFactor;
+            }
+        }
+    }
+
+    // Mouse viewport controls (outside UI panel)
+    bool mouseInUi = (*ui->showInterface) && CheckCollisionPointRec(GetMousePosition(), ui->uiRect);
+    bool mouseInToggle = CheckCollisionPointRec(GetMousePosition(), (Rectangle){0, 0, 20, 20});
+    if (!mouseInUi && !mouseInToggle) {
+        Vector2 mouseDelta = GetMouseDelta();
+        if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f)) {
+            Vec3 dragMove = {mouseDelta.x * 0.01f * stepScale, -mouseDelta.y * 0.01f * stepScale, 0.0f};
+            ApplyTranslationDelta(targetPos, activeCam, controlMod, dragMove, relCam);
+        }
+        if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f)) {
+            Vec3 dragRot = {-mouseDelta.y * 0.01f, -mouseDelta.x * 0.01f, 0.0f};
+            ApplyRotationDelta(targetRot, activeCam, controlMod, dragRot, relCam);
+        }
+        float wheel = GetMouseWheelMove();
+        if (wheel != 0.0f) {
+            Vec3 wheelMove = {0.0f, 0.0f, -wheel * 0.25f * stepScale};
+            ApplyTranslationDelta(targetPos, activeCam, controlMod, wheelMove, relCam);
+        }
+    }
+
+    if (controlMod && activeMod != NULL &&
+        (!V3Eq(prevModPos, activeMod->position) || !V3Eq(prevModRot, activeMod->rotation) ||
+         !V3Eq(prevModScale, activeMod->scale))) {
+        activeMod->modelTransform = CalcModelTransform(activeMod);
+    }
+}
+
+// ============================================================================
+// UI Sections
+// ============================================================================
+
+static void DrawTopToolbar(UiContext *ui) {
+    RenderSettings *settings = ui->settings;
+    Scene *scene = ui->scene;
+    int sz = ui->iconButtonSize;
+    float left = (float)ui->uiLeft;
+
+    { // Play/Pause time
+        Rectangle rect = (Rectangle){left, ui->uiTop, sz, sz};
+        left += sz + 2;
+        SetTooltipIfHovered(ui, rect, "Advance time");
+        if (GuiButton(rect, GuiIconText(scene->advanceTime ? ICON_PLAYER_PAUSE : ICON_PLAYER_PLAY, NULL))) {
+            scene->advanceTime = !scene->advanceTime;
+        }
+    }
+    { // Rendering method cycle
+        static const int methodIcons[RENDERING_METHOD_COUNT] = {
+            [RENDERING_METHOD_SOFTWARE] = ICON_PENCIL_BIG,
+            [RENDERING_METHOD_OPENGL] = ICON_CPU,
+            [RENDERING_METHOD_RAYTRACING] = ICON_LASER,
+        };
+        static const char *methodTips[RENDERING_METHOD_COUNT] = {
+            [RENDERING_METHOD_SOFTWARE] = "Switch to OpenGL rendering",
+            [RENDERING_METHOD_OPENGL] = "Switch to raytracing",
+            [RENDERING_METHOD_RAYTRACING] = "Switch to software rendering",
+        };
+        int method = (settings->renderingMethod >= 0 && settings->renderingMethod < RENDERING_METHOD_COUNT)
+            ? settings->renderingMethod
+            : 0;
+        Rectangle rect = (Rectangle){left, ui->uiTop, sz, sz};
+        left += sz + 2;
+        SetTooltipIfHovered(ui, rect, methodTips[method]);
+        if (GuiButton(rect, GuiIconText(methodIcons[method], NULL))) {
+            settings->renderingMethod = (RenderingMethod)((method + 1) % RENDERING_METHOD_COUNT);
+        }
+    }
+    { // Background color quick button
+        Rectangle rect = (Rectangle){left, ui->uiTop, sz, sz};
+        left += sz + 2;
+        SetTooltipIfHovered(ui, rect, "Background color");
+        if (GuiButton(rect, GuiIconText(ICON_COLOR_BUCKET, NULL))) {
+            *ui->colorPickerValue = &settings->backgroundColor;
+            *ui->colorPickerValue3 = NULL;
+            *ui->colorPickerX = (int)left + 8;
+            *ui->colorPickerY = ui->uiTop + 8;
+        }
+        GuiDrawRectangle(rect, 3, ColorFromV4(settings->backgroundColor), BLANK);
+    }
+    { // Wireframe color quick button
+        Rectangle rect = (Rectangle){left, ui->uiTop, sz, sz};
+        left += sz + 2;
+        SetTooltipIfHovered(ui, rect, "Wireframe color");
+        if (GuiButton(rect, GuiIconText(ICON_BRUSH_CLASSIC, NULL))) {
+            *ui->colorPickerValue = &settings->wireframeColor;
+            *ui->colorPickerValue3 = NULL;
+            *ui->colorPickerX = (int)left + 8;
+            *ui->colorPickerY = ui->uiTop + 8;
+        }
+        GuiDrawRectangle(rect, 3, ColorFromV4(settings->wireframeColor), BLANK);
+    }
+    { // Debug layer toggle
+        Rectangle rect = (Rectangle){left, ui->uiTop, sz, sz};
+        left += sz + 2;
+        SetTooltipIfHovered(ui, rect, settings->showDebugLayer ? "Hide debug layer" : "Show debug layer");
+        GuiToggle(rect, GuiIconText(ICON_LAYERS2, NULL), &settings->showDebugLayer);
+    }
+    { // World vs. camera-relative movement toggle
+        Rectangle rect = (Rectangle){left, ui->uiTop, sz, sz};
+        left += sz + 2;
+        SetTooltipIfHovered(ui, rect,
+                            *ui->relativeToCamera ? "Movement: Relative to Active Camera (Shortcut: G)"
+                                                  : "Movement: World Coordinates (Shortcut: G)");
+        GuiToggle(rect, GuiIconText(*ui->relativeToCamera ? ICON_CAMERA : ICON_BOX_GRID, NULL), ui->relativeToCamera);
+    }
+
+    BOX_FLOAT(ui, &scene->step, &left, ui->uiTop + 4, "Set the step size when moving with WASD");
+    GuiCheckBox((Rectangle){left, ui->uiTop + 4, 14, 14}, "Show Problem Pixel", &settings->showProblem);
+    left += 128;
+    if (settings->showProblem) {
+        BOX_INT(ui, &settings->problemX, &left, ui->uiTop + 4, "Problem Pixel X");
+        BOX_INT(ui, &settings->problemY, &left, ui->uiTop + 4, "Problem Pixel Y");
+    }
+
+    ui->uiTop += sz + ui->margin;
+}
+
+static void DrawModelControlsSection(UiContext *ui) {
+    static bool showModelControls = true;
+    if (!DrawSectionHeader(ui, "Model Controls", &showModelControls)) {
+        return;
+    }
+
+    Scene *scene = ui->scene;
+    int m = ui->margin;
+
+    { // Action row: Open OBJ, Add Cube, Add Sphere, Control Active Model toggle
+        float left = (float)(ui->uiLeft + m);
+        int right = (int)(ui->uiRect.x + ui->uiRect.width) - m;
+
+        const char *openLabel = GuiIconText(ICON_FOLDER_FILE_OPEN, "Open OBJ");
+        Rectangle openRect = (Rectangle){left, ui->uiTop, m + GuiGetTextWidth(openLabel), 2 * m};
+        left += openRect.width + 2;
+        if (GuiButton(openRect, openLabel)) {
+            const char *modelDir = TextFormat("%s" PATH_SEPERATOR "models", GetApplicationDirectory());
+            *ui->fileDialogState = InitGuiWindowFileDialog(modelDir);
+            ui->fileDialogState->windowActive = true;
+            strcpy(ui->fileDialogState->filterExt, "obj");
+            *ui->fileDialogOperation = FILE_DIALOG_LOAD_MODEL;
+        }
+
+        Rectangle ctrlRect = (Rectangle){right - ui->iconButtonSize, ui->uiTop, ui->iconButtonSize, ui->iconButtonSize};
+        SetTooltipIfHovered(ui, ctrlRect, "Control active model (Shortcut: M) - WASD/Space/Ctrl, QE/Arrows, Drag");
+        GuiToggle(ctrlRect, GuiIconText(ICON_PLAYER, NULL), ui->controlActiveModel);
+
+        Rectangle cubeRect = (Rectangle){left, ui->uiTop, 2 * m, 2 * m};
+        left += cubeRect.width + 2;
+        SetTooltipIfHovered(ui, cubeRect, "Add Cube");
+        if (GuiButton(cubeRect, GuiIconText(ICON_CUBE, NULL))) {
+            AddModel(scene, MakePrimativeCube());
+            scene->activeModelIndex = (int)arrlen(scene->models) - 1;
+        }
+
+        Rectangle sphereRect = (Rectangle){left, ui->uiTop, 2 * m, 2 * m};
+        SetTooltipIfHovered(ui, sphereRect, "Add Sphere");
+        if (GuiButton(sphereRect, GuiIconText(ICON_SPHERE, NULL))) {
+            AddModel(scene, MakePrimativeSphere());
+            scene->activeModelIndex = (int)arrlen(scene->models) - 1;
+        }
+    }
+    ui->uiTop += 2 * m + m / 2;
+
+    { // Active model inspector (transform, shading, material)
+        Model dummyModel = {.scale = {1.0f, 1.0f, 1.0f}};
+        Model *activeModel = GetActiveModel(scene);
+        bool locked = false;
+        if (activeModel == NULL) {
+            activeModel = &dummyModel;
+            locked = !GuiIsLocked();
+            if (locked) {
+                GuiLock();
+            }
+        }
+
+        const float rowHeight = 18.0f;
+        float controlTop = (float)ui->uiTop;
+        Vec3 prevPos = activeModel->position;
+        Vec3 prevRot = activeModel->rotation;
+        Vec3 prevScale = activeModel->scale;
+
+        { // Position
+            float left = (float)(ui->uiLeft + m);
+            DrawRowLabel(&left, ui->uiTop, 80, "position: ");
+            BOX_VEC3(ui, &activeModel->position, &left, ui->uiTop, "Model Position X", "Model Position Y",
+                     "Model Position Z");
+            ui->uiTop += (int)rowHeight;
+        }
+        { // Rotation
+            float left = (float)(ui->uiLeft + m);
+            DrawRowLabel(&left, ui->uiTop, 80, "rotation: ");
+            BOX_VEC3(ui, &activeModel->rotation, &left, ui->uiTop, "Model Rotation X (rad)", "Model Rotation Y (rad)",
+                     "Model Rotation Z (rad)");
+            ui->uiTop += (int)rowHeight;
+        }
+        { // Scale + Uniform lock
+            static bool uniformScale = false;
+            float left = (float)(ui->uiLeft + m);
+            DrawRowLabel(&left, ui->uiTop, 80, "scale: ");
+            BOX_VEC3(ui, &activeModel->scale, &left, ui->uiTop, "Model Scale X", "Model Scale Y", "Model Scale Z");
+            left += 6;
+            GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Uniform", &uniformScale);
+
+            if (uniformScale) {
+                if (activeModel->scale.x != prevScale.x) {
+                    activeModel->scale.y = activeModel->scale.z = activeModel->scale.x;
+                } else if (activeModel->scale.y != prevScale.y) {
+                    activeModel->scale.x = activeModel->scale.z = activeModel->scale.y;
+                } else if (activeModel->scale.z != prevScale.z) {
+                    activeModel->scale.x = activeModel->scale.y = activeModel->scale.z;
+                }
+            }
+            ui->uiTop += (int)rowHeight;
+        }
+        { // Shading mode toggles
+            float left = (float)(ui->uiLeft + m);
+            DrawRowLabel(&left, ui->uiTop, 80, "shading: ");
+
+            static const char *shadingNames[SHADING_MODE_COUNT] = {
+                [SHADING_FLAT] = "Flat",
+                [SHADING_GOURAUD] = "Gouraud",
+                [SHADING_PHONG] = "Phong",
+            };
+            static const char *shadingTips[SHADING_MODE_COUNT] = {
+                [SHADING_FLAT] = "Flat shading (per-face lighting)",
+                [SHADING_GOURAUD] = "Gouraud shading (per-vertex lighting)",
+                [SHADING_PHONG] = "Phong shading (per-pixel lighting)",
+            };
+            for (int mode = 0; mode < SHADING_MODE_COUNT; ++mode) {
+                Rectangle modeRect = (Rectangle){left, ui->uiTop, 64, 16};
+                bool isSelected = (activeModel->shadingMode == (ShadingMode)mode);
+                bool toggled = isSelected;
+                SetTooltipIfHovered(ui, modeRect, shadingTips[mode]);
+                GuiToggle(modeRect, shadingNames[mode], &toggled);
+                if (toggled && !isSelected) {
+                    activeModel->shadingMode = (ShadingMode)mode;
+                }
+                left += modeRect.width + 4;
+            }
+            ui->uiTop += (int)rowHeight;
+        }
+        { // Material colors & shininess
+            float left = (float)(ui->uiLeft + m);
+            DrawRowLabel(&left, ui->uiTop, 80, "material: ");
+
+            Vec3 *matColors[4] = {
+                &activeModel->material.ambientColor,
+                &activeModel->material.emissiveColor,
+                &activeModel->material.diffuseColor,
+                &activeModel->material.specularColor,
+            };
+            const char *matLabels[4] = {"A", "E", "D", "S"};
+            const char *matTips[4] = {
+                "Material Ambient Color",
+                "Material Emissive Color",
+                "Material Diffuse Color",
+                "Material Specular Color",
+            };
+            for (int i = 0; i < 4; ++i) {
+                Rectangle lblRect = (Rectangle){left, ui->uiTop, 10, 16};
+                GuiDrawText(matLabels[i], lblRect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
+                left += lblRect.width + 1;
+
+                Rectangle swatchRect = (Rectangle){left, ui->uiTop, 18, 16};
+                left += swatchRect.width + 6;
+                DrawColorSwatchV3(ui, swatchRect, 2, matColors[i], matTips[i], activeModel != &dummyModel);
+            }
+
+            DrawRowLabel(&left, ui->uiTop, 38, "shine:");
+            BOX_FLOAT_CLAMP0(ui, &activeModel->material.shininess, &left, ui->uiTop,
+                             "Material Shininess (Phong specular exponent, >= 1)");
+            if (activeModel->material.shininess < 1.0f) {
+                activeModel->material.shininess = 1.0f;
+            }
+            ui->uiTop += (int)rowHeight;
+        }
+
+        if (activeModel != &dummyModel &&
+            (!V3Eq(prevPos, activeModel->position) || !V3Eq(prevRot, activeModel->rotation) ||
+             !V3Eq(prevScale, activeModel->scale))) {
+            activeModel->modelTransform = CalcModelTransform(activeModel);
+        }
+        if (activeModel == &dummyModel) {
+            DrawDisabledOverlay(ui, controlTop, "No model selected");
+        }
+        ui->uiTop += m / 2;
+
+        if (locked) {
+            GuiUnlock();
+        }
+    }
+
+    { // Scrollable model list
+        static Rectangle modelPanelView = {0};
+        static Vector2 panelScroll = {0, 0};
+        int modelCount = (int)arrlen(scene->models);
+        ScrollListState list = BeginScrollList(ui, modelCount, 4, 2 * m, 4, &panelScroll, &modelPanelView);
+
+        for (int i = 0; i < modelCount; ++i) {
+            Model *model = &scene->models[i];
+            int left = (int)list.contentRect.x;
+            int right = (int)(list.contentRect.x + list.contentRect.width);
+            int rh = list.rowHeight;
+
+            Rectangle eyeRect = (Rectangle){left, list.scrollTop, rh, rh};
+            left += rh + 2;
+            SetTooltipIfHovered(ui, eyeRect, "Hide/Show Model");
+            GuiToggle(eyeRect, GuiIconText(model->hidden ? ICON_EYE_OFF : ICON_EYE_ON, NULL), &model->hidden);
+
+            Rectangle delRect = (Rectangle){right - rh, list.scrollTop, rh, rh};
+            right -= rh + 2;
+            SetTooltipIfHovered(ui, delRect, "Delete Model");
+            if (GuiButton(delRect, GuiIconText(ICON_BIN, NULL))) {
+                RemoveModel(scene, i);
+                if (scene->activeModelIndex >= i) {
+                    scene->activeModelIndex -= 1;
+                }
+                break;
+            }
+
+            Rectangle focusRect = (Rectangle){right - rh, list.scrollTop, rh, rh};
+            right -= rh + 2;
+            SetTooltipIfHovered(ui, focusRect, "Focus Active Camera on Model");
+            if (GuiButton(focusRect, GuiIconText(ICON_TARGET, NULL))) {
+                Camera *cam = GetActiveCamera(scene);
+                if (cam != NULL) {
+                    FocusCameraOnPoint(cam, model->position);
+                }
+            }
+
+            Rectangle bboxRect = (Rectangle){right - rh, list.scrollTop, rh, rh};
+            right -= rh + 2;
+            SetTooltipIfHovered(ui, bboxRect, "Toggle Bounding Box");
+            GuiToggle(bboxRect, GuiIconText(ICON_BOX_CORNERS_SMALL, NULL), &model->showBoundingBox);
+
+            Rectangle itemRect = (Rectangle){left, list.scrollTop, right - left, rh};
+            if (DrawSelectableListItem(itemRect, TextFormat(" Model %3d", i), i == scene->activeModelIndex)) {
+                scene->activeModelIndex = (scene->activeModelIndex != i) ? i : -1;
+            }
+            list.scrollTop += rh + 2;
+        }
+        EndScrollList(&list);
+    }
+}
+
+static void DrawCameraControlsSection(UiContext *ui) {
+    static bool showCameraControls = true;
+    if (!DrawSectionHeader(ui, "Camera Controls", &showCameraControls)) {
+        return;
+    }
+
+    Scene *scene = ui->scene;
+    int m = ui->margin;
+
+    { // Action row: Add Camera, Focus Model, Control Active Camera toggle
+        float left = (float)(ui->uiLeft + m);
+        int right = (int)(ui->uiRect.x + ui->uiRect.width) - m;
+
+        const char *addLabel = GuiIconText(ICON_CAMERA, "Add Camera");
+        Rectangle addRect = (Rectangle){left, ui->uiTop, m + GuiGetTextWidth(addLabel), 2 * m};
+        left += addRect.width + 2;
+        SetTooltipIfHovered(ui, addRect, "Add a new camera to the scene");
+        if (GuiButton(addRect, addLabel)) {
+            AddCamera(scene, MakeDefaultCamera());
+            scene->activeCameraIndex = (int)arrlen(scene->cameras) - 1;
+        }
+
+        const char *focusLabel = GuiIconText(ICON_TARGET, "Focus Model");
+        Rectangle focusRect = (Rectangle){left, ui->uiTop, m + GuiGetTextWidth(focusLabel), 2 * m};
+        SetTooltipIfHovered(ui, focusRect, "Focus active camera on active model (Shortcut: F)");
+        if (GuiButton(focusRect, focusLabel)) {
+            Camera *cam = GetActiveCamera(scene);
+            Model *mod = GetActiveModel(scene);
+            if (cam != NULL && mod != NULL) {
+                FocusCameraOnPoint(cam, mod->position);
+            }
+        }
+
+        Rectangle ctrlRect = (Rectangle){right - ui->iconButtonSize, ui->uiTop, ui->iconButtonSize, ui->iconButtonSize};
+        SetTooltipIfHovered(ui, ctrlRect,
+                            "Control active camera (Default, Shortcut: M) - WASD/Space/Ctrl, QE/Arrows, Drag");
+        bool controlCamera = !(*ui->controlActiveModel);
+        GuiToggle(ctrlRect, GuiIconText(ICON_PLAYER, NULL), &controlCamera);
+        *ui->controlActiveModel = !controlCamera;
+    }
+    ui->uiTop += 2 * m + m / 2;
+
+    { // Active camera inspector
+        Camera dummyCam = MakeDefaultCamera();
+        Camera *activeCamera = GetActiveCamera(scene);
+        if (activeCamera == NULL) {
+            activeCamera = &dummyCam;
+        }
+        const int rowHeight = 18;
+
+        { // Position
+            float left = (float)(ui->uiLeft + m);
+            DrawRowLabel(&left, ui->uiTop, 80, "position: ");
+            BOX_VEC3(ui, &activeCamera->Position, &left, ui->uiTop, "Camera Position X", "Camera Position Y",
+                     "Camera Position Z");
+            ui->uiTop += rowHeight;
+        }
+        { // Rotation
+            float left = (float)(ui->uiLeft + m);
+            DrawRowLabel(&left, ui->uiTop, 80, "rotation: ");
+            Vec3 prevRot = activeCamera->rotation;
+            BOX_VEC3(ui, &activeCamera->rotation, &left, ui->uiTop, "Camera Pitch / Rotation X (rad)",
+                     "Camera Yaw / Rotation Y (rad)", "Camera Roll / Rotation Z (rad)");
+            if (!V3Eq(prevRot, activeCamera->rotation)) {
+                SyncCameraVectorsFromRotation(activeCamera);
+            }
+            ui->uiTop += rowHeight;
+        }
+        { // Target
+            float left = (float)(ui->uiLeft + m);
+            DrawRowLabel(&left, ui->uiTop, 80, "target: ");
+            BOX_VEC3(ui, &activeCamera->target, &left, ui->uiTop, "Camera Target X", "Camera Target Y",
+                     "Camera Target Z");
+            ui->uiTop += rowHeight;
+        }
+        { // Up vector
+            float left = (float)(ui->uiLeft + m);
+            DrawRowLabel(&left, ui->uiTop, 80, "up: ");
+            BOX_VEC3(ui, &activeCamera->up, &left, ui->uiTop, "Camera Up Vector X", "Camera Up Vector Y",
+                     "Camera Up Vector Z");
+            ui->uiTop += rowHeight;
+        }
+        { // Projection type & zNear / zFar
+            float left = (float)(ui->uiLeft + m);
+            DrawRowLabel(&left, ui->uiTop, 80, "proj / z: ");
+
+            const char *projLabel = (activeCamera->pType == PTPerspective) ? "Perspective" : "Orthographic";
+            Rectangle projRect = (Rectangle){left, ui->uiTop, 84, 16};
+            left += projRect.width + 4;
+            SetTooltipIfHovered(ui, projRect, "Click to toggle Perspective / Orthographic projection");
+            if (GuiButton(projRect, projLabel)) {
+                activeCamera->pType = (activeCamera->pType == PTPerspective) ? PTOrthographic : PTPerspective;
+            }
+
+            BOX_FLOAT_CLAMP0(ui, &activeCamera->zNear, &left, ui->uiTop, "Near clipping plane (zNear)");
+            BOX_FLOAT_CLAMP0(ui, &activeCamera->zFar, &left, ui->uiTop, "Far clipping plane (zFar)");
+            ui->uiTop += rowHeight;
+        }
+        { // FoV (Perspective) or L/R/B/T (Orthographic)
+            float left = (float)(ui->uiLeft + m);
+            if (activeCamera->pType == PTPerspective) {
+                DrawRowLabel(&left, ui->uiTop, 80, "fov (rad): ");
+                BOX_FLOAT_CLAMP0(ui, &activeCamera->fov, &left, ui->uiTop, "Field of View in radians");
+            } else {
+                DrawRowLabel(&left, ui->uiTop, 80, "L/R/B/T: ");
+                BOX_FLOAT(ui, &activeCamera->left, &left, ui->uiTop, "Ortho Left");
+                BOX_FLOAT(ui, &activeCamera->right, &left, ui->uiTop, "Ortho Right");
+                BOX_FLOAT(ui, &activeCamera->bottom, &left, ui->uiTop, "Ortho Bottom");
+                BOX_FLOAT(ui, &activeCamera->top, &left, ui->uiTop, "Ortho Top");
+            }
+            ui->uiTop += rowHeight + m / 2;
+        }
+    }
+
+    { // Scrollable camera list
+        static Rectangle camPanelView = {0};
+        static Vector2 camPanelScroll = {0, 0};
+        int cameraCount = (int)arrlen(scene->cameras);
+        ScrollListState list = BeginScrollList(ui, cameraCount, 3, 2 * m, 2, &camPanelScroll, &camPanelView);
+
+        for (int i = 0; i < cameraCount; ++i) {
+            int left = (int)list.contentRect.x;
+            int right = (int)(list.contentRect.x + list.contentRect.width);
+            int rh = list.rowHeight;
+
+            Rectangle delRect = (Rectangle){right - rh, list.scrollTop, rh, rh};
+            right -= rh + 2;
+            SetTooltipIfHovered(ui, delRect, (cameraCount > 1) ? "Delete Camera" : "Cannot delete the only camera");
+            if (GuiButton(delRect, GuiIconText(ICON_BIN, NULL)) && cameraCount > 1) {
+                RemoveCamera(scene, i);
+                if (scene->activeCameraIndex >= arrlen(scene->cameras)) {
+                    scene->activeCameraIndex = (int)arrlen(scene->cameras) - 1;
+                }
+                break;
+            }
+
+            const char *projTag = (scene->cameras[i].pType == PTPerspective) ? "Persp" : "Ortho";
+            Rectangle itemRect = (Rectangle){left, list.scrollTop, right - left, rh};
+            if (DrawSelectableListItem(itemRect, TextFormat(" Camera %2d (%s)", i, projTag),
+                                       i == scene->activeCameraIndex)) {
+                scene->activeCameraIndex = i;
+            }
+            list.scrollTop += rh + 2;
+        }
+        EndScrollList(&list);
+    }
+}
+
+static void DrawOverlaysSection(UiContext *ui) {
+    static bool showOverlays = true;
+    if (!DrawSectionHeader(ui, "Overlays", &showOverlays)) {
+        return;
+    }
+
+    RenderSettings *settings = ui->settings;
+    int m = ui->margin;
+    const int rowHeight = 18;
+
+    { // Scene overlays row
+        float left = (float)(ui->uiLeft + m);
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Cameras", &settings->showCameras);
+        left += 78;
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Axes", &settings->showWorldAxes);
+        left += 56;
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Stats", &settings->showStats);
+        left += 58;
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Wireframe", &settings->showWireframe);
+        left += 86;
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "All BBox", &settings->showBoundingBox);
+        ui->uiTop += rowHeight;
+    }
+    { // Active model overlays row
+        Model dummyModel = {};
+        Model *activeModel = GetActiveModel(ui->scene);
+        bool locked = false;
+        if (activeModel == NULL) {
+            activeModel = &dummyModel;
+            locked = !GuiIsLocked();
+            if (locked) {
+                GuiLock();
+            }
+        }
+
+        float left = (float)(ui->uiLeft + m);
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "BBox", &activeModel->showBoundingBox);
+        left += 60;
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "V-Norm", &activeModel->showVertexNormals);
+        left += 72;
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "F-Norm", &activeModel->showFaceNormals);
+        left += 74;
+
+        if (locked) {
+            GuiUnlock();
+        }
+
+        DrawRowLabel(&left, ui->uiTop, 56, "normLen: ");
+        BOX_FLOAT_CLAMP0(ui, &settings->normalLength, &left, ui->uiTop, "Drawn normal vector length");
+        ui->uiTop += rowHeight + m / 2;
+    }
+}
+
+static void DrawRenderSettingsSection(UiContext *ui) {
+    static bool showRenderSettings = true;
+    if (!DrawSectionHeader(ui, "Render Settings", &showRenderSettings)) {
+        return;
+    }
+
+    RenderSettings *settings = ui->settings;
+    int m = ui->margin;
+    const int rowHeight = 18;
+
+    { // Color swatches row
+        float left = (float)(ui->uiLeft + m);
+        DrawRowLabel(&left, ui->uiTop + 4, 52, "colors: ");
+
+        Vec4 *colorPtrs[] = {
+            &settings->backgroundColor,  &settings->wireframeColor,    &settings->activeModelColor,
+            &settings->boundingBoxColor, &settings->vertexNormalColor, &settings->faceNormalColor,
+        };
+        const char *colorTips[] = {
+            "Background Color",   "Wireframe Color",     "Active Model Color",
+            "Bounding Box Color", "Vertex Normal Color", "Face Normal Color",
+        };
+        int colorCount = (int)(sizeof(colorPtrs) / sizeof(colorPtrs[0]));
+        for (int i = 0; i < colorCount; ++i) {
+            Rectangle rect = (Rectangle){left, ui->uiTop, ui->iconButtonSize, ui->iconButtonSize};
+            left += ui->iconButtonSize + 4;
+            DrawColorSwatchV4(ui, rect, 3, colorPtrs[i], colorTips[i]);
+        }
+        ui->uiTop += ui->iconButtonSize + 4;
+    }
+    { // Viewport scale row
+        float left = (float)(ui->uiLeft + m);
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Scale Win", &settings->scaleWithWindow);
+        left += 96;
+        DrawRowLabel(&left, ui->uiTop, 52, "px/unit: ");
+        BOX_FLOAT_CLAMP0(ui, &settings->pixelsPerUnit, &left, ui->uiTop, "Pixels per NDC unit (fixed scale mode)");
+        ui->uiTop += rowHeight;
+    }
+    { // Fog row
+        float left = (float)(ui->uiLeft + m);
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Fog", &settings->enableFog);
+        left += 54;
+
+        Rectangle fogColorRect = (Rectangle){left, ui->uiTop, 18, 16};
+        left += fogColorRect.width + 6;
+        DrawColorSwatchV4(ui, fogColorRect, 2, &settings->fogColor, "Fog Color");
+
+        DrawRowLabel(&left, ui->uiTop, 36, "near:");
+        BOX_FLOAT_CLAMP0(ui, &settings->fogNear, &left, ui->uiTop, "Fog near distance");
+        left += 4;
+        DrawRowLabel(&left, ui->uiTop, 28, "far:");
+        BOX_FLOAT_CLAMP0(ui, &settings->fogFar, &left, ui->uiTop, "Fog far distance");
+        ui->uiTop += rowHeight;
+    }
+    { // Backface cull & SSAA row
+        float left = (float)(ui->uiLeft + m);
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Backface Cull", &settings->backfaceCulling);
+        left += 112;
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "SSAA", &settings->enableSSAA);
+        left += 60;
+        BOX_INT_CLAMP(ui, &settings->ssaaFactor, 2, 4, &left, ui->uiTop, "Supersampling anti-aliasing factor (2x-4x)");
+        ui->uiTop += rowHeight;
+    }
+    { // Solid / Z-Buffer / Clip Lines row
+        float left = (float)(ui->uiLeft + m);
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Solid (Z-Buf)", &settings->showSolid);
+        left += 112;
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Z-Buffer View", &settings->showZBuffer);
+        left += 116;
+        GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "Clip Lines", &settings->enableLineClipping);
+        ui->uiTop += rowHeight + m / 2;
+    }
+}
+
+static void DrawLightControlsSection(UiContext *ui) {
+    static bool showLightControls = true;
+    if (!DrawSectionHeader(ui, "Light Controls", &showLightControls)) {
+        return;
+    }
+
+    Scene *scene = ui->scene;
+    int m = ui->margin;
+    static const char *lightTypeNames[LIGHT_TYPE_COUNT] = {
+        [LIGHT_AMBIENT] = "Ambient",
+        [LIGHT_POINT] = "Point",
+        [LIGHT_PARALLEL] = "Parallel",
+    };
+
+    { // Add light buttons
+        float left = (float)(ui->uiLeft + m);
+        static const char *addLightLabels[LIGHT_TYPE_COUNT] = {
+            [LIGHT_AMBIENT] = "+ Ambient",
+            [LIGHT_POINT] = "+ Point",
+            [LIGHT_PARALLEL] = "+ Parallel",
+        };
+        for (int t = 0; t < LIGHT_TYPE_COUNT; ++t) {
+            Rectangle rect = (Rectangle){left, ui->uiTop, m + GuiGetTextWidth(addLightLabels[t]), 20};
+            left += rect.width + 4;
+            if (GuiButton(rect, addLightLabels[t])) {
+                AddLight(scene, MakeDefaultLight((LightType)t));
+                scene->activeLightIndex = (int)arrlen(scene->lights) - 1;
+            }
+        }
+    }
+    ui->uiTop += 24;
+
+    { // Active light inspector
+        LightSource dummyLight = MakeDefaultLight(LIGHT_POINT);
+        LightSource *activeLight = GetActiveLight(scene);
+        bool locked = false;
+        if (activeLight == NULL) {
+            activeLight = &dummyLight;
+            locked = !GuiIsLocked();
+            if (locked) {
+                GuiLock();
+            }
+        }
+
+        const int rowHeight = 18;
+        { // Type, enabled, color, intensity
+            float left = (float)(ui->uiLeft + m);
+            int lt = (activeLight->type >= 0 && activeLight->type < LIGHT_TYPE_COUNT) ? activeLight->type : 0;
+            Rectangle typeRect = (Rectangle){left, ui->uiTop, 64, 16};
+            left += typeRect.width + 4;
+            SetTooltipIfHovered(ui, typeRect, "Click to cycle Ambient / Point / Parallel light");
+            if (GuiButton(typeRect, lightTypeNames[lt])) {
+                activeLight->type = (LightType)((lt + 1) % LIGHT_TYPE_COUNT);
+            }
+
+            GuiCheckBox((Rectangle){left, ui->uiTop + 1, 14, 14}, "On", &activeLight->enabled);
+            left += 42;
+
+            Rectangle colRect = (Rectangle){left, ui->uiTop, 18, 16};
+            left += colRect.width + 6;
+            DrawColorSwatchV4(ui, colRect, 2, &activeLight->color, "Light Color");
+
+            DrawRowLabel(&left, ui->uiTop, 56, "intensity:");
+            BOX_FLOAT_CLAMP0(ui, &activeLight->intensity, &left, ui->uiTop, "Light intensity");
+            ui->uiTop += rowHeight;
+        }
+
+        if (activeLight->type == LIGHT_POINT) {
+            float left = (float)(ui->uiLeft + m);
+            DrawRowLabel(&left, ui->uiTop, 80, "position: ");
+            BOX_VEC3(ui, &activeLight->position, &left, ui->uiTop, "Light Position X", "Light Position Y",
+                     "Light Position Z");
+            ui->uiTop += rowHeight;
+        } else if (activeLight->type == LIGHT_PARALLEL) {
+            float left = (float)(ui->uiLeft + m);
+            DrawRowLabel(&left, ui->uiTop, 80, "direction: ");
+            BOX_VEC3(ui, &activeLight->direction, &left, ui->uiTop, "Light Direction X", "Light Direction Y",
+                     "Light Direction Z");
+            ui->uiTop += rowHeight;
+        }
+
+        if (locked) {
+            GuiUnlock();
+        }
+    }
+
+    { // Scrollable light list
+        static Rectangle lightPanelView = {0};
+        static Vector2 lightPanelScroll = {0, 0};
+        int lightCount = (int)arrlen(scene->lights);
+        ScrollListState list = BeginScrollList(ui, lightCount, 2, 20, 2, &lightPanelScroll, &lightPanelView);
+
+        for (int i = 0; i < lightCount; ++i) {
+            LightSource *light = &scene->lights[i];
+            int left = (int)list.contentRect.x;
+            int right = (int)(list.contentRect.x + list.contentRect.width);
+            int rh = list.rowHeight;
+
+            Rectangle eyeRect = (Rectangle){left, list.scrollTop, rh, rh};
+            left += rh + 2;
+            SetTooltipIfHovered(ui, eyeRect, "Enable/Disable Light");
+            GuiToggle(eyeRect, GuiIconText(light->enabled ? ICON_EYE_ON : ICON_EYE_OFF, NULL), &light->enabled);
+
+            Rectangle delRect = (Rectangle){right - rh, list.scrollTop, rh, rh};
+            right -= rh + 2;
+            SetTooltipIfHovered(ui, delRect, "Delete Light");
+            if (GuiButton(delRect, GuiIconText(ICON_BIN, NULL))) {
+                RemoveLight(scene, i);
+                if (scene->activeLightIndex >= (int)arrlen(scene->lights)) {
+                    scene->activeLightIndex = (int)arrlen(scene->lights) - 1;
+                }
+                break;
+            }
+
+            int lt = (light->type >= 0 && light->type < LIGHT_TYPE_COUNT) ? light->type : 0;
+            Rectangle itemRect = (Rectangle){left, list.scrollTop, right - left, rh};
+            if (DrawSelectableListItem(itemRect, TextFormat(" Light %2d (%s)", i, lightTypeNames[lt]),
+                                       i == scene->activeLightIndex)) {
+                scene->activeLightIndex = i;
+            }
+            list.scrollTop += rh + 2;
+        }
+        EndScrollList(&list);
+    }
+}
+
+static void DrawColorPickerPopup(UiContext *ui) {
+    Vec4 *val4 = *ui->colorPickerValue;
+    Vec3 *val3 = *ui->colorPickerValue3;
+    if (val4 == NULL && val3 == NULL) {
+        return;
+    }
+
+    int padding = GuiGetStyle(COLORPICKER, HUEBAR_PADDING) + GuiGetStyle(COLORPICKER, HUEBAR_WIDTH);
+    int size = 100;
+    int extraH = (val4 != NULL) ? padding : 0;
+    int x = MIN(MAX(0, *ui->colorPickerX - size / 2), ui->settings->width - size - padding);
+    int y = MIN(MAX(0, *ui->colorPickerY - size / 2), ui->settings->height - size - extraH);
+    Rectangle rect = (Rectangle){x, y, size, size};
+    Rectangle bounds = (Rectangle){x, y, size + padding, size + extraH};
+
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !CheckCollisionPointRec(GetMousePosition(), bounds)) {
+        *ui->colorPickerValue = NULL;
+        *ui->colorPickerValue3 = NULL;
+        return;
+    }
+
+    GuiDrawRectangle(bounds, 1, GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)),
+                     GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_NORMAL)));
+
+    static float hue = 0.f;
+    Vec3 curRgb = (val4 != NULL) ? val4->rgb : *val3;
+    Vector3 hsv = ConvertRGBtoHSV((Vector3){curRgb.r, curRgb.g, curRgb.b});
+    GuiColorPanelHSV(rect, NULL, &hsv);
+    if (hsv.y > 0.f && hsv.z > 0.f) {
+        hue = hsv.y;
+    } else {
+        hsv.y = hue;
+    }
+
+    Rectangle rectHue = {(float)rect.x + rect.width + GuiGetStyle(COLORPICKER, HUEBAR_PADDING), (float)rect.y,
+                         (float)GuiGetStyle(COLORPICKER, HUEBAR_WIDTH), (float)rect.height};
+    GuiColorBarHue(rectHue, NULL, &hsv.x);
+
+    if (val4 != NULL) {
+        Rectangle rectAlpha = {rect.x, rect.y + rect.height + GuiGetStyle(COLORPICKER, HUEBAR_PADDING), rect.width,
+                               GuiGetStyle(COLORPICKER, HUEBAR_WIDTH)};
+        GuiColorBarAlpha(rectAlpha, NULL, &val4->a);
+    }
+
+    Vector3 rgb = ConvertHSVtoRGB(hsv);
+    if (val4 != NULL) {
+        val4->rgb = (Vec3){rgb.x, rgb.y, rgb.z};
+    } else {
+        *val3 = (Vec3){rgb.x, rgb.y, rgb.z};
+    }
+}
+
+static void HandleFileDialog(UiContext *ui) {
+    GuiWindowFileDialogState *dlg = ui->fileDialogState;
+    if (IsKeyPressed(KEY_ESCAPE)) {
+        dlg->windowActive = false;
+    }
+    GuiWindowFileDialog(dlg);
+
+    if (dlg->SelectFilePressed) {
+        if (*ui->fileDialogOperation == FILE_DIALOG_LOAD_MODEL) {
+            const char *fullPath = TextFormat("%s" PATH_SEPERATOR "%s", dlg->dirPathText, dlg->fileNameText);
+            TraceLog(LOG_INFO, "Selected file: %s", fullPath);
+            if (FileExists(fullPath)) {
+                AddModel(ui->scene, LoadModelFromObjFile(fullPath));
+                ui->scene->activeModelIndex = (int)arrlen(ui->scene->models) - 1;
+            }
+        }
+        dlg->SelectFilePressed = false;
+    }
+}
+
+// ============================================================================
+// Top-level GUI entry point
+// ============================================================================
+
+void CreateInterface(RenderSettings *settings, Scene *scene) {
+    InitGuiTheme();
+
+    static bool showInterface = true;
+    static bool controlActiveModel = false;
+    static bool relativeToCamera = false;
+    static GuiWindowFileDialogState fileDialogState = {};
+    static FileDialogOperation fileDialogOperation = (FileDialogOperation)0;
+    static Vec4 *colorPickerValue = NULL;
+    static Vec3 *colorPickerValue3 = NULL;
+    static int colorPickerX = 0, colorPickerY = 0;
+    static int activeBoxId = -1;
+
+    // Ensure at least one camera and one model exist
     if (arrlen(scene->cameras) == 0) {
         AddCamera(scene, MakeDefaultCamera());
         scene->activeCameraIndex = 0;
@@ -282,8 +1408,6 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
     if (scene->activeCameraIndex < 0 || scene->activeCameraIndex >= arrlen(scene->cameras)) {
         scene->activeCameraIndex = 0;
     }
-
-    // Ensure at least one model exists
     if (arrlen(scene->models) == 0) {
         AddModel(scene, MakePrimativeCube());
     }
@@ -291,1457 +1415,65 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
         scene->activeModelIndex = 0;
     }
 
-    // File dialog should lock all other UI elements if it's active, so we need to initialize it first
-    static GuiWindowFileDialogState fileDialogState = {};
-    static FileDialogOperaion fileDialogOperation = -1;
-
-    static Vec4 *colorPickerValue = NULL;
-    static Vec3 *colorPickerValue3 = NULL;
-    static int colorPickerX = 0, colorPickerY = 0;
-
-    static int activeBoxId = -1;
-    int boxCounter = 0;
-    bool activateBox = false;
-
     int margin = 12;
-    int uiLeft = margin, uiTop = margin;
-    int uiWidth = 400, uiHeight = settings->height - 2 * margin;
-    int iconButtonSize = 24;
-    Rectangle uiRect = (Rectangle){uiLeft, uiTop, uiWidth, uiHeight};
+    int uiWidth = 400;
+    Rectangle uiRect = (Rectangle){margin, margin, uiWidth, settings->height - 2 * margin};
+
+    UiContext ui = {
+        .settings = settings,
+        .scene = scene,
+        .margin = margin,
+        .uiLeft = margin,
+        .uiTop = margin,
+        .uiWidth = uiWidth,
+        .iconButtonSize = 24,
+        .uiRect = uiRect,
+        .activeBoxId = &activeBoxId,
+        .colorPickerValue = &colorPickerValue,
+        .colorPickerValue3 = &colorPickerValue3,
+        .colorPickerX = &colorPickerX,
+        .colorPickerY = &colorPickerY,
+        .fileDialogState = &fileDialogState,
+        .fileDialogOperation = &fileDialogOperation,
+        .showInterface = &showInterface,
+        .controlActiveModel = &controlActiveModel,
+        .relativeToCamera = &relativeToCamera,
+    };
 
     if (fileDialogState.windowActive || colorPickerValue != NULL || colorPickerValue3 != NULL) {
         GuiLock();
     }
-    if (!GuiIsLocked()) { // General keyboard & mouse controls
-        if (IsKeyPressed(KEY_TAB)) {
-            activateBox = true;
-            if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) {
-                activeBoxId -= 1;
-            } else {
-                activeBoxId += 1;
-            }
-        }
 
-        if (IsKeyPressed(KEY_ESCAPE)) {
-            activeBoxId = -1;
-            activateBox = false;
-        }
+    HandleSceneInput(&ui);
 
-        if (activeBoxId == -1) {
-            // Not currently editing a UI box, handle scene related key bindings
-            if (IsKeyPressed(KEY_GRAVE)) {
-                showInterface = !showInterface;
-            }
-            if (IsKeyPressed(KEY_M)) {
-                controlActiveModel = !controlActiveModel;
-            }
-            if (IsKeyPressed(KEY_G)) {
-                relativeToCamera = !relativeToCamera;
-            }
-
-            Camera *activeCam = (arrlen(scene->cameras) > 0) ? &scene->cameras[scene->activeCameraIndex] : NULL;
-            Model *activeMod = (arrlen(scene->models) > 0 && scene->activeModelIndex >= 0 &&
-                                scene->activeModelIndex < arrlen(scene->models))
-                ? &scene->models[scene->activeModelIndex]
-                : NULL;
-
-            Vec3 *targetPos = NULL;
-            Vec3 *targetRot = NULL;
-            if (controlActiveModel && activeMod != NULL) {
-                targetPos = &activeMod->position;
-                targetRot = &activeMod->rotation;
-            } else if (!controlActiveModel && activeCam != NULL) {
-                targetPos = &activeCam->Position;
-                targetRot = &activeCam->rotation;
-            }
-
-            // Focus shortcut (F key)
-            if (IsKeyPressed(KEY_F) && activeCam != NULL && activeMod != NULL) {
-                FocusCameraOnPoint(activeCam, activeMod->position);
-            }
-
-            if (targetPos != NULL && targetRot != NULL) {
-                Vec3 prevModPos = activeMod ? activeMod->position : (Vec3){0};
-                Vec3 prevModRot = activeMod ? activeMod->rotation : (Vec3){0};
-                Vec3 prevModScale = activeMod ? activeMod->scale : (Vec3){0};
-
-                float dt = GetFrameTime();
-                if (dt <= 0.0f) {
-                    dt = 1.0f / 60.0f;
-                }
-                float speedMult = (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) ? 3.0f : 1.0f;
-                float moveStep = (scene->step > 0.0f ? scene->step : 1.0f) * speedMult * dt;
-                float rotStep = (scene->step > 0.0f ? scene->step : 1.0f) * speedMult * dt;
-
-                // Keyboard translation: WASD + Space (up) + Ctrl (down)
-                Vec3 moveDelta = {0.0f, 0.0f, 0.0f};
-                if (IsKeyDown(KEY_D)) {
-                    moveDelta.x += moveStep;
-                }
-                if (IsKeyDown(KEY_A)) {
-                    moveDelta.x -= moveStep;
-                }
-                if (IsKeyDown(KEY_SPACE)) {
-                    moveDelta.y += moveStep;
-                }
-                if (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)) {
-                    moveDelta.y -= moveStep;
-                }
-                if (IsKeyDown(KEY_W)) {
-                    moveDelta.z -= moveStep;
-                }
-                if (IsKeyDown(KEY_S)) {
-                    moveDelta.z += moveStep;
-                }
-
-                if (V3LengthSquared(moveDelta) > EPSILON) {
-                    Vec3 worldDelta = TransformDeltaByCamera(moveDelta, activeCam, relativeToCamera);
-                    *targetPos = V3Add(*targetPos, worldDelta);
-                    if (!controlActiveModel && activeCam != NULL) {
-                        activeCam->target = V3Add(activeCam->target, worldDelta);
-                    }
-                }
-
-                // Q = rotate anticlockwise, E = rotate clockwise
-                // Left/Right arrows = yaw left/right
-                Vec3 rotDelta = {0.0f, 0.0f, 0.0f};
-                if (IsKeyDown(KEY_UP)) {
-                    rotDelta.x -= rotStep;
-                }
-                if (IsKeyDown(KEY_DOWN)) {
-                    rotDelta.x += rotStep;
-                }
-                if (IsKeyDown(KEY_LEFT)) {
-                    rotDelta.y += rotStep;
-                }
-                if (IsKeyDown(KEY_RIGHT)) {
-                    rotDelta.y -= rotStep;
-                }
-                if (IsKeyDown(KEY_Q)) {
-                    rotDelta.z += rotStep; // Anticlockwise
-                }
-                if (IsKeyDown(KEY_E)) {
-                    rotDelta.z -= rotStep; // Clockwise
-                }
-
-                if (V3LengthSquared(rotDelta) > EPSILON) {
-                    Vec3 worldRotDelta = TransformDeltaByCamera(rotDelta, activeCam, relativeToCamera);
-                    *targetRot = V3Add(*targetRot, worldRotDelta);
-                    if (!controlActiveModel && activeCam != NULL) {
-                        SyncCameraVectorsFromRotation(activeCam);
-                    }
-                }
-
-                // Zoom: '+' (KEY_EQUAL / KEY_KP_ADD) and '-' (KEY_MINUS / KEY_KP_SUBTRACT)
-                bool zoomIn = IsKeyDown(KEY_EQUAL) || IsKeyDown(KEY_KP_ADD);
-                bool zoomOut = IsKeyDown(KEY_MINUS) || IsKeyDown(KEY_KP_SUBTRACT);
-                if (zoomIn || zoomOut) {
-                    float zoomDir = zoomIn ? 1.0f : -1.0f;
-                    float zoomFactor = 1.0f + zoomDir * moveStep;
-                    if (zoomFactor < 0.01f) {
-                        zoomFactor = 0.01f;
-                    }
-
-                    if (controlActiveModel && activeMod != NULL) {
-                        activeMod->scale = V3MulS(activeMod->scale, zoomFactor);
-                    } else if (!controlActiveModel && activeCam != NULL) {
-                        if (activeCam->pType == PTPerspective) {
-                            activeCam->fov = CLAMP(activeCam->fov / zoomFactor, 0.05f, 3.0f);
-                        } else {
-                            activeCam->left /= zoomFactor;
-                            activeCam->right /= zoomFactor;
-                            activeCam->bottom /= zoomFactor;
-                            activeCam->top /= zoomFactor;
-                        }
-                    }
-                }
-
-                // Mouse viewport controls (when cursor is outside the UI panel)
-                bool mouseInUi = showInterface && CheckCollisionPointRec(GetMousePosition(), uiRect);
-                bool mouseInToggle = CheckCollisionPointRec(GetMousePosition(), (Rectangle){0, 0, 20, 20});
-                if (!mouseInUi && !mouseInToggle) {
-                    Vector2 mouseDelta = GetMouseDelta();
-                    float stepScale = (scene->step > 0.0f ? scene->step : 1.0f);
-                    if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f)) {
-                        Vec3 dragMove = {mouseDelta.x * 0.01f * stepScale, -mouseDelta.y * 0.01f * stepScale, 0.0f};
-                        Vec3 worldDelta = TransformDeltaByCamera(dragMove, activeCam, relativeToCamera);
-                        *targetPos = V3Add(*targetPos, worldDelta);
-                        if (!controlActiveModel && activeCam != NULL) {
-                            activeCam->target = V3Add(activeCam->target, worldDelta);
-                        }
-                    }
-                    if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f)) {
-                        Vec3 dragRot = {-mouseDelta.y * 0.01f, -mouseDelta.x * 0.01f, 0.0f};
-                        *targetRot = V3Add(*targetRot, TransformDeltaByCamera(dragRot, activeCam, relativeToCamera));
-                        if (!controlActiveModel && activeCam != NULL) {
-                            SyncCameraVectorsFromRotation(activeCam);
-                        }
-                    }
-                    float wheel = GetMouseWheelMove();
-                    if (wheel != 0.0f) {
-                        Vec3 wheelMove = {0.0f, 0.0f, -wheel * 0.25f * stepScale};
-                        Vec3 worldDelta = TransformDeltaByCamera(wheelMove, activeCam, relativeToCamera);
-                        *targetPos = V3Add(*targetPos, worldDelta);
-                        if (!controlActiveModel && activeCam != NULL) {
-                            activeCam->target = V3Add(activeCam->target, worldDelta);
-                        }
-                    }
-                }
-
-                if (controlActiveModel && activeMod != NULL &&
-                    (!V3Eq(prevModPos, activeMod->position) || !V3Eq(prevModRot, activeMod->rotation) ||
-                     !V3Eq(prevModScale, activeMod->scale))) {
-                    activeMod->modelTransform = CalcModelTransform(activeMod);
-                }
-            }
-        } else {
-            GuiLock();
-        }
-    }
-
-    // See raygui.h, specifically GuiIconName enum to see what icons are available
-    const char *label = GuiIconText(showInterface ? ICON_EYE_ON : ICON_EYE_OFF, NULL);
-    GuiToggle((Rectangle){0, 0, 20, 20}, label, &showInterface);
-
+    const char *toggleLabel = GuiIconText(showInterface ? ICON_EYE_ON : ICON_EYE_OFF, NULL);
+    GuiToggle((Rectangle){0, 0, 20, 20}, toggleLabel, &showInterface);
     if (!showInterface) {
         return;
     }
 
-    const char *tooltip = NULL;
     {
         Color background = GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR));
         background.a = 235;
         DrawRectangleRec(uiRect, background);
         GuiGroupBox(uiRect, "Controls");
-        uiLeft += margin;
-        uiTop += margin;
+        ui.uiLeft += margin;
+        ui.uiTop += margin;
     }
 
-
-    //
-    // Start the actual GUI
-    //
-    {
-        float left = uiLeft;
-        {
-            const char *label = GuiIconText(scene->advanceTime ? ICON_PLAYER_PAUSE : ICON_PLAYER_PLAY, NULL);
-            Rectangle rect = (Rectangle){left, uiTop, iconButtonSize, iconButtonSize};
-            left += iconButtonSize + 2;
-
-            if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                tooltip = "Advance time";
-            }
-
-            if (GuiButton(rect, label)) {
-                scene->advanceTime = !scene->advanceTime;
-            }
-        }
-        {
-            const char *label = NULL;
-            switch (settings->renderingMethod) {
-                case RENDERING_METHOD_SOFTWARE: {
-                    label = GuiIconText(ICON_PENCIL_BIG, NULL);
-                } break;
-                case RENDERING_METHOD_OPENGL: {
-                    label = GuiIconText(ICON_CPU, NULL);
-                } break;
-                case RENDERING_METHOD_RAYTRACING: {
-                    label = GuiIconText(ICON_LASER, NULL);
-                } break;
-                case RENDERING_METHOD_COUNT: { /* this case is here only to disable a compiler warning */
-                } break;
-            }
-            Rectangle rect = (Rectangle){left, uiTop, iconButtonSize, iconButtonSize};
-            left += iconButtonSize + 2;
-
-            if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                switch (settings->renderingMethod) {
-                    case RENDERING_METHOD_SOFTWARE: {
-                        tooltip = "Switch to OpenGL rendering";
-                    } break;
-                    case RENDERING_METHOD_OPENGL: {
-                        tooltip = "Switch to raytracing";
-                    } break;
-                    case RENDERING_METHOD_RAYTRACING: {
-                        tooltip = "Switch to software rendering";
-                    } break;
-                    case RENDERING_METHOD_COUNT: { /* this case is here only to disable a compiler warning */
-                    } break;
-                }
-            }
-
-            if (GuiButton(rect, label)) {
-                settings->renderingMethod += 1;
-                settings->renderingMethod %= RENDERING_METHOD_COUNT;
-            }
-        }
-        {
-            Rectangle rect = (Rectangle){left, uiTop, iconButtonSize, iconButtonSize};
-            left += iconButtonSize + 2;
-
-            if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                tooltip = "Background color";
-            }
-
-            if (GuiButton(rect, GuiIconText(ICON_COLOR_BUCKET, NULL))) {
-                colorPickerValue = &settings->backgroundColor;
-                colorPickerValue3 = NULL;
-                colorPickerX = left + 8;
-                colorPickerY = uiTop + 8;
-            }
-            GuiDrawRectangle(rect, 3, ColorFromV4(settings->backgroundColor), BLANK);
-        }
-        {
-            Rectangle rect = (Rectangle){left, uiTop, iconButtonSize, iconButtonSize};
-            left += iconButtonSize + 2;
-
-            if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                tooltip = "Wireframe color";
-            }
-
-            if (GuiButton(rect, GuiIconText(ICON_BRUSH_CLASSIC, NULL))) {
-                colorPickerValue = &settings->wireframeColor;
-                colorPickerValue3 = NULL;
-                colorPickerX = left + 8;
-                colorPickerY = uiTop + 8;
-            }
-            GuiDrawRectangle(rect, 3, ColorFromV4(settings->wireframeColor), BLANK);
-        }
-        {
-            Rectangle rect = (Rectangle){left, uiTop, iconButtonSize, iconButtonSize};
-            left += iconButtonSize + 2;
-
-            if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                tooltip = settings->showDebugLayer ? "Hide debug layer" : "Show debug layer";
-            }
-
-            GuiToggle(rect, GuiIconText(ICON_LAYERS2, NULL), &settings->showDebugLayer);
-        }
-        {
-            Rectangle rect = (Rectangle){left, uiTop, iconButtonSize, iconButtonSize};
-            left += iconButtonSize + 2;
-
-            if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                tooltip = relativeToCamera ? "Movement: Relative to Active Camera (Shortcut: G)"
-                                           : "Movement: World Coordinates (Shortcut: G)";
-            }
-
-            GuiToggle(rect, GuiIconText(relativeToCamera ? ICON_CAMERA : ICON_BOX_GRID, NULL), &relativeToCamera);
-        }
-
-        BOX_FLOAT(&scene->step, &left, uiTop + 4, "Set the step size when moving with WASD");
-        {
-            Rectangle ppRect = (Rectangle){left, uiTop + 4, 14, 14};
-            GuiCheckBox(ppRect, "Show Problem Pixel", &settings->showProblem);
-            left += 128;
-        }
-        if (settings->showProblem) {
-            BOX_INT(&settings->problemX, &left, uiTop + 4, "Problem Pixel X");
-            BOX_INT(&settings->problemY, &left, uiTop + 4, "Problem Pixel Y");
-        }
-    }
-    uiTop += iconButtonSize + margin;
-
-    // ========================================================================
-    // MODEL CONTROLS
-    // ========================================================================
-    static bool showModelControls = true;
-    {
-        Rectangle rect = (Rectangle){uiLeft - margin / 2, uiTop + margin / 2, margin, margin};
-        GuiCheckBox(rect, NULL, &showModelControls);
-
-        GuiLine((Rectangle){uiLeft + margin, uiTop + margin, uiWidth - margin * 2, 0}, "Model Controls");
-        uiTop += 2 * margin;
-    }
-
-    if (showModelControls) {
-        {
-            float left = uiLeft + margin;
-            int right = uiRect.x + uiRect.width - margin;
-            {
-                const char *label = GuiIconText(ICON_FOLDER_FILE_OPEN, "Open OBJ");
-                Rectangle rect = (Rectangle){left, uiTop, margin + GuiGetTextWidth(label), 2 * margin};
-                left += rect.width + 2;
-
-                if (GuiButton(rect, label)) {
-                    const char *modelDir = TextFormat("%s" PATH_SEPERATOR "models", GetApplicationDirectory());
-                    fileDialogState = InitGuiWindowFileDialog(modelDir);
-                    fileDialogState.windowActive = true;
-                    strcpy(fileDialogState.filterExt, "obj");
-
-                    fileDialogOperation = FILE_DIALOG_LOAD_MODEL;
-                }
-            }
-            {
-                Rectangle rect = (Rectangle){right - iconButtonSize, uiTop, iconButtonSize, iconButtonSize};
-                right -= iconButtonSize + 2;
-
-                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                    tooltip = "Control active model (Shortcut: M) - WASD/Space/Ctrl, QE/Arrows, Drag";
-                }
-
-                GuiToggle(rect, GuiIconText(ICON_PLAYER, NULL), &controlActiveModel);
-            }
-
-            // Primitives
-            {
-                Rectangle rect = (Rectangle){left, uiTop, 2 * margin, 2 * margin};
-                left += rect.width + 2;
-
-                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                    tooltip = "Add Cube";
-                }
-                if (GuiButton(rect, GuiIconText(ICON_CUBE, NULL))) {
-                    Model primitive = MakePrimativeCube();
-                    AddModel(scene, primitive);
-                    scene->activeModelIndex = arrlen(scene->models) - 1;
-                }
-            }
-            {
-                Rectangle rect = (Rectangle){left, uiTop, 2 * margin, 2 * margin};
-                left += rect.width + 2;
-
-                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                    tooltip = "Add Sphere";
-                }
-                if (GuiButton(rect, GuiIconText(ICON_SPHERE, NULL))) {
-                    Model primitive = MakePrimativeSphere();
-                    AddModel(scene, primitive);
-                    scene->activeModelIndex = arrlen(scene->models) - 1;
-                }
-            }
-        }
-        uiTop += 2 * margin + margin / 2;
-
-        { // Transform controls for the active model
-            Model dummyModel = {};
-            dummyModel.scale = (Vec3){1.0f, 1.0f, 1.0f};
-            Model *activeModel = NULL;
-            static bool lock = false;
-
-            if (0 < arrlen(scene->models) && 0 <= scene->activeModelIndex &&
-                scene->activeModelIndex < arrlen(scene->models)) {
-                activeModel = &scene->models[scene->activeModelIndex];
-                lock = false;
-            } else {
-                activeModel = &dummyModel;
-                lock = !GuiIsLocked();
-            }
-            if (lock) {
-                GuiLock();
-            }
-
-            float rowHeight = 18;
-            float controlTop = uiTop;
-            Vec3 prevModPos = activeModel->position;
-            Vec3 prevModRot = activeModel->rotation;
-            Vec3 prevModScale = activeModel->scale;
-
-            { // Position row
-                float left = uiLeft + margin;
-                const char *label = "position: ";
-                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                GuiDrawText(label, rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += rect.width + 2;
-
-                BOX_FLOAT(&activeModel->position.x, &left, uiTop, "Model Position X");
-                BOX_FLOAT(&activeModel->position.y, &left, uiTop, "Model Position Y");
-                BOX_FLOAT(&activeModel->position.z, &left, uiTop, "Model Position Z");
-                uiTop += rowHeight;
-            }
-            { // Rotation row
-                float left = uiLeft + margin;
-                const char *label = "rotation: ";
-                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                GuiDrawText(label, rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += rect.width + 2;
-
-                BOX_FLOAT(&activeModel->rotation.x, &left, uiTop, "Model Rotation X (rad)");
-                BOX_FLOAT(&activeModel->rotation.y, &left, uiTop, "Model Rotation Y (rad)");
-                BOX_FLOAT(&activeModel->rotation.z, &left, uiTop, "Model Rotation Z (rad)");
-                uiTop += rowHeight;
-            }
-            { // Scale row (with Uniform Scale lock)
-                static bool uniformScale = false;
-                float left = uiLeft + margin;
-                const char *label = "scale: ";
-                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                GuiDrawText(label, rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += rect.width + 2;
-
-                BOX_FLOAT(&activeModel->scale.x, &left, uiTop, "Model Scale X");
-                BOX_FLOAT(&activeModel->scale.y, &left, uiTop, "Model Scale Y");
-                BOX_FLOAT(&activeModel->scale.z, &left, uiTop, "Model Scale Z");
-
-                left += 6;
-                GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Uniform", &uniformScale);
-
-                if (uniformScale) {
-                    if (activeModel->scale.x != prevModScale.x) {
-                        activeModel->scale.y = activeModel->scale.z = activeModel->scale.x;
-                    } else if (activeModel->scale.y != prevModScale.y) {
-                        activeModel->scale.x = activeModel->scale.z = activeModel->scale.y;
-                    } else if (activeModel->scale.z != prevModScale.z) {
-                        activeModel->scale.x = activeModel->scale.y = activeModel->scale.z;
-                    }
-                }
-                uiTop += rowHeight;
-            }
-            { // Shading mode row
-                float left = uiLeft + margin;
-                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                GuiDrawText("shading: ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += rect.width + 2;
-
-                static const char *shadingNames[SHADING_MODE_COUNT] = {
-                    [SHADING_FLAT] = "Flat",
-                    [SHADING_GOURAUD] = "Gouraud",
-                    [SHADING_PHONG] = "Phong",
-                };
-                static const char *shadingTips[SHADING_MODE_COUNT] = {
-                    [SHADING_FLAT] = "Flat shading (per-face lighting)",
-                    [SHADING_GOURAUD] = "Gouraud shading (per-vertex lighting)",
-                    [SHADING_PHONG] = "Phong shading (per-pixel lighting)",
-                };
-                for (int m = 0; m < SHADING_MODE_COUNT; ++m) {
-                    Rectangle modeRect = (Rectangle){left, uiTop, 64, 16};
-                    bool isSelected = (activeModel->shadingMode == (ShadingMode)m);
-                    bool toggled = isSelected;
-                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), modeRect)) {
-                        tooltip = shadingTips[m];
-                    }
-                    GuiToggle(modeRect, shadingNames[m], &toggled);
-                    if (toggled && !isSelected) {
-                        activeModel->shadingMode = (ShadingMode)m;
-                    }
-                    left += modeRect.width + 4;
-                }
-                uiTop += rowHeight;
-            }
-            { // Material colors & shininess row
-                float left = uiLeft + margin;
-                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                GuiDrawText("material: ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += rect.width + 2;
-
-                Vec3 *matColors[] = {
-                    &activeModel->material.ambientColor,
-                    &activeModel->material.emissiveColor,
-                    &activeModel->material.diffuseColor,
-                    &activeModel->material.specularColor,
-                };
-                const char *matLabels[] = {"A", "E", "D", "S"};
-                const char *matTips[] = {
-                    "Material Ambient Color",
-                    "Material Emissive Color",
-                    "Material Diffuse Color",
-                    "Material Specular Color",
-                };
-                for (int i = 0; i < 4; ++i) {
-                    Rectangle lblRect = (Rectangle){left, uiTop, 10, 16};
-                    GuiDrawText(matLabels[i], lblRect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                    left += lblRect.width + 1;
-
-                    Rectangle swatchRect = (Rectangle){left, uiTop, 18, 16};
-                    left += swatchRect.width + 6;
-                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), swatchRect)) {
-                        tooltip = matTips[i];
-                    }
-                    if (GuiButton(swatchRect, NULL) && activeModel != &dummyModel) {
-                        colorPickerValue = NULL;
-                        colorPickerValue3 = matColors[i];
-                        colorPickerX = (int)left + 8;
-                        colorPickerY = uiTop + 8;
-                    }
-                    Vec4 preview = {matColors[i]->r, matColors[i]->g, matColors[i]->b, 1.0f};
-                    GuiDrawRectangle(
-                        (Rectangle){swatchRect.x + 2, swatchRect.y + 2, swatchRect.width - 4, swatchRect.height - 4}, 1,
-                        GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)), ColorFromV4(preview));
-                }
-
-                Rectangle shineLabel = (Rectangle){left, uiTop, 38, 16};
-                GuiDrawText("shine:", shineLabel, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += shineLabel.width + 2;
-                BOX_FLOAT_CLAMP0(&activeModel->material.shininess, &left, uiTop,
-                                 "Material Shininess (Phong specular exponent, >= 1)");
-                if (activeModel->material.shininess < 1.0f) {
-                    activeModel->material.shininess = 1.0f;
-                }
-                uiTop += rowHeight;
-            }
-            if (activeModel != &dummyModel &&
-                (!V3Eq(prevModPos, activeModel->position) || !V3Eq(prevModRot, activeModel->rotation) ||
-                 !V3Eq(prevModScale, activeModel->scale))) {
-                activeModel->modelTransform = CalcModelTransform(activeModel);
-            }
-
-            if (activeModel == &dummyModel) {
-                Rectangle rect =
-                    (Rectangle){uiLeft - margin, controlTop - margin / 2, uiWidth, uiTop - controlTop + margin / 2};
-                int textAlignStyle = GuiGetStyle(DEFAULT, TEXT_ALIGNMENT_VERTICAL);
-
-                GuiSetStyle(DEFAULT, TEXT_ALIGNMENT_VERTICAL, TEXT_ALIGN_MIDDLE);
-
-                Color backcolor = GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_DISABLED));
-                backcolor.a = 230;
-                GuiDrawRectangle(rect, 2, GetColor(GuiGetStyle(BORDER, BORDER_COLOR_DISABLED)), backcolor);
-                GuiDrawText("No model selected", rect, TEXT_ALIGN_CENTER,
-                            GetColor(GuiGetStyle(DEFAULT, TEXT_COLOR_DISABLED)));
-
-                GuiSetStyle(DEFAULT, TEXT_ALIGNMENT_VERTICAL, textAlignStyle);
-            }
-            uiTop += margin / 2;
-
-            if (lock) {
-                GuiUnlock();
-            }
-        }
-
-        { // Model list controls
-            int rowHeight = 2 * margin;
-            int itemCount = 4;
-            int modelCount = arrlen(scene->models);
-
-            static Rectangle modelPanelView = {0};
-            Rectangle scrollRect =
-                (Rectangle){uiLeft - 1, uiTop - 1, uiWidth - 2 * margin + 2, itemCount * (rowHeight + 2)};
-            Rectangle contentRect = scrollRect;
-            contentRect.x += 1;
-            contentRect.y += 1;
-            int scrollBarWidth = GuiGetStyle(LISTVIEW, SCROLLBAR_WIDTH) + 2 * GuiGetStyle(DEFAULT, BORDER_WIDTH);
-            contentRect.width -= scrollBarWidth + 2;
-            contentRect.height = modelCount * (rowHeight + 2);
-            static Vector2 panelScroll = {0, 0};
-            GuiScrollPanel(scrollRect, NULL, contentRect, &panelScroll, &modelPanelView);
-            int scrollTop = contentRect.y + panelScroll.y;
-
-            if (contentRect.height < scrollRect.height) {
-                GuiDrawRectangle((Rectangle){scrollRect.x + scrollRect.width - scrollBarWidth, scrollRect.y + 1,
-                                             scrollBarWidth - 1, scrollRect.height - 2},
-                                 0, WHITE, GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_NORMAL)));
-            }
-
-            uiTop += scrollRect.height + 4;
-            bool lock = !CheckCollisionPointRec(GetMousePosition(), scrollRect) && !GuiIsLocked();
-            if (lock) {
-                GuiLock();
-            }
-
-            BeginScissorMode(modelPanelView.x, modelPanelView.y, modelPanelView.width, modelPanelView.height);
-
-            for (int modelIndex = 0; modelIndex < modelCount; ++modelIndex) {
-                Model *model = &scene->models[modelIndex];
-
-                int left = contentRect.x;
-                int right = contentRect.x + contentRect.width;
-
-                {
-                    Rectangle rect = (Rectangle){left, scrollTop, 2 * margin, 2 * margin};
-                    left += rect.width + 2;
-                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                        tooltip = "Hide/Show Model";
-                    }
-
-                    GuiToggle(rect, GuiIconText(model->hidden ? ICON_EYE_OFF : ICON_EYE_ON, NULL), &model->hidden);
-                }
-                {
-                    Rectangle rect = (Rectangle){right - 2 * margin, scrollTop, 2 * margin, 2 * margin};
-                    right -= rect.width + 2;
-
-                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                        tooltip = "Delete Model";
-                    }
-
-                    if (GuiButton(rect, GuiIconText(ICON_BIN, NULL))) {
-                        RemoveModel(scene, modelIndex);
-                        if (scene->activeModelIndex >= modelIndex) {
-                            scene->activeModelIndex -= 1;
-                        }
-                        modelCount = arrlen(scene->models);
-                        break;
-                    }
-                }
-                {
-                    Rectangle rect = (Rectangle){right - 2 * margin, scrollTop, 2 * margin, 2 * margin};
-                    right -= rect.width + 2;
-
-                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                        tooltip = "Focus Active Camera on Model";
-                    }
-
-                    if (GuiButton(rect, GuiIconText(ICON_TARGET, NULL))) {
-                        if (arrlen(scene->cameras) > 0) {
-                            FocusCameraOnPoint(&scene->cameras[scene->activeCameraIndex], model->position);
-                        }
-                    }
-                }
-                {
-                    Rectangle rect = (Rectangle){right - 2 * margin, scrollTop, 2 * margin, 2 * margin};
-                    right -= rect.width + 2;
-
-                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                        tooltip = "Toggle Bounding Box";
-                    }
-
-                    GuiToggle(rect, GuiIconText(ICON_BOX_CORNERS_SMALL, NULL), &model->showBoundingBox);
-                }
-
-                {
-                    const char *label = TextFormat(" Model %3d", modelIndex);
-                    Rectangle rect = (Rectangle){left, scrollTop, right - left, 2 * margin};
-
-                    bool hovered = false;
-                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                            if (scene->activeModelIndex != modelIndex) {
-                                scene->activeModelIndex = modelIndex;
-                            } else {
-                                scene->activeModelIndex = -1;
-                            }
-                        }
-
-                        hovered = true;
-                    }
-
-                    bool active = modelIndex == scene->activeModelIndex;
-
-                    Color backColor = GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR));
-                    Color textColor = GetColor(GuiGetStyle(DEFAULT, TEXT));
-                    int border = 0;
-                    if (active) {
-                        backColor = GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_PRESSED));
-                        textColor = GetColor(GuiGetStyle(DEFAULT, TEXT_COLOR_PRESSED));
-                    } else if (hovered) {
-                        backColor = GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_FOCUSED));
-                        textColor = GetColor(GuiGetStyle(DEFAULT, TEXT_COLOR_FOCUSED));
-                    }
-                    if (hovered) {
-                        border = 2;
-                    }
-
-                    GuiDrawRectangle(rect, border, GetColor(GuiGetStyle(DEFAULT, BORDER_COLOR_FOCUSED)), backColor);
-                    GuiDrawText(label, rect, TEXT_ALIGN_LEFT, textColor);
-                }
-
-                scrollTop += rowHeight + 2;
-            }
-            EndScissorMode();
-
-            if (lock) {
-                GuiUnlock();
-            }
-        }
-    }
-
-    // ========================================================================
-    // CAMERA CONTROLS
-    // ========================================================================
-    static bool showCameraControls = true;
-    {
-        Rectangle rect = (Rectangle){uiLeft - margin / 2, uiTop + margin / 2, margin, margin};
-        GuiCheckBox(rect, NULL, &showCameraControls);
-
-        GuiLine((Rectangle){uiLeft + margin, uiTop + margin, uiWidth - margin * 2, 0}, "Camera Controls");
-        uiTop += 2 * margin;
-    }
-
-    if (showCameraControls) {
-        {
-            float left = uiLeft + margin;
-            int right = uiRect.x + uiRect.width - margin;
-            {
-                const char *label = GuiIconText(ICON_CAMERA, "Add Camera");
-                Rectangle rect = (Rectangle){left, uiTop, margin + GuiGetTextWidth(label), 2 * margin};
-                left += rect.width + 2;
-
-                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                    tooltip = "Add a new camera to the scene";
-                }
-                if (GuiButton(rect, label)) {
-                    AddCamera(scene, MakeDefaultCamera());
-                    scene->activeCameraIndex = arrlen(scene->cameras) - 1;
-                }
-            }
-            {
-                const char *label = GuiIconText(ICON_TARGET, "Focus Model");
-                Rectangle rect = (Rectangle){left, uiTop, margin + GuiGetTextWidth(label), 2 * margin};
-                left += rect.width + 2;
-
-                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                    tooltip = "Focus active camera on active model (Shortcut: F)";
-                }
-                if (GuiButton(rect, label)) {
-                    if (arrlen(scene->cameras) > 0 && arrlen(scene->models) > 0 && scene->activeModelIndex >= 0 &&
-                        scene->activeModelIndex < arrlen(scene->models)) {
-                        FocusCameraOnPoint(&scene->cameras[scene->activeCameraIndex],
-                                           scene->models[scene->activeModelIndex].position);
-                    }
-                }
-            }
-            {
-                Rectangle rect = (Rectangle){right - iconButtonSize, uiTop, iconButtonSize, iconButtonSize};
-                right -= iconButtonSize + 2;
-
-                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                    tooltip = "Control active camera (Default, Shortcut: M) - WASD/Space/Ctrl, QE/Arrows, Drag";
-                }
-
-                bool controlCamera = !controlActiveModel;
-                GuiToggle(rect, GuiIconText(ICON_PLAYER, NULL), &controlCamera);
-                controlActiveModel = !controlCamera;
-            }
-        }
-        uiTop += 2 * margin + margin / 2;
-
-        { // Transform & projection controls for the active camera
-            Camera dummyCam = MakeDefaultCamera();
-            Camera *activeCamera = &dummyCam;
-            if (arrlen(scene->cameras) > 0 && scene->activeCameraIndex >= 0 &&
-                scene->activeCameraIndex < arrlen(scene->cameras)) {
-                activeCamera = &scene->cameras[scene->activeCameraIndex];
-            }
-
-            float rowHeight = 18;
-            { // Position row
-                float left = uiLeft + margin;
-                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                GuiDrawText("position: ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += rect.width + 2;
-
-                BOX_FLOAT(&activeCamera->Position.x, &left, uiTop, "Camera Position X");
-                BOX_FLOAT(&activeCamera->Position.y, &left, uiTop, "Camera Position Y");
-                BOX_FLOAT(&activeCamera->Position.z, &left, uiTop, "Camera Position Z");
-                uiTop += rowHeight;
-            }
-            { // Rotation row
-                float left = uiLeft + margin;
-                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                GuiDrawText("rotation: ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += rect.width + 2;
-
-                Vec3 prevRot = activeCamera->rotation;
-                BOX_FLOAT(&activeCamera->rotation.x, &left, uiTop, "Camera Pitch / Rotation X (rad)");
-                BOX_FLOAT(&activeCamera->rotation.y, &left, uiTop, "Camera Yaw / Rotation Y (rad)");
-                BOX_FLOAT(&activeCamera->rotation.z, &left, uiTop, "Camera Roll / Rotation Z (rad)");
-                if (!V3Eq(prevRot, activeCamera->rotation)) {
-                    SyncCameraVectorsFromRotation(activeCamera);
-                }
-                uiTop += rowHeight;
-            }
-            { // Target row
-                float left = uiLeft + margin;
-                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                GuiDrawText("target: ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += rect.width + 2;
-
-                BOX_FLOAT(&activeCamera->target.x, &left, uiTop, "Camera Target X");
-                BOX_FLOAT(&activeCamera->target.y, &left, uiTop, "Camera Target Y");
-                BOX_FLOAT(&activeCamera->target.z, &left, uiTop, "Camera Target Z");
-                uiTop += rowHeight;
-            }
-            { // Up vector row
-                float left = uiLeft + margin;
-                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                GuiDrawText("up: ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += rect.width + 2;
-
-                BOX_FLOAT(&activeCamera->up.x, &left, uiTop, "Camera Up Vector X");
-                BOX_FLOAT(&activeCamera->up.y, &left, uiTop, "Camera Up Vector Y");
-                BOX_FLOAT(&activeCamera->up.z, &left, uiTop, "Camera Up Vector Z");
-                uiTop += rowHeight;
-            }
-            { // Projection type & zNear / zFar row
-                float left = uiLeft + margin;
-                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                GuiDrawText("proj / z: ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += rect.width + 2;
-
-                const char *projLabel = (activeCamera->pType == PTPerspective) ? "Perspective" : "Orthographic";
-                Rectangle projRect = (Rectangle){left, uiTop, 84, 16};
-                left += projRect.width + 4;
-                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), projRect)) {
-                    tooltip = "Click to toggle Perspective / Orthographic projection";
-                }
-                if (GuiButton(projRect, projLabel)) {
-                    activeCamera->pType = (activeCamera->pType == PTPerspective) ? PTOrthographic : PTPerspective;
-                }
-
-                BOX_FLOAT_CLAMP0(&activeCamera->zNear, &left, uiTop, "Near clipping plane (zNear)");
-                BOX_FLOAT_CLAMP0(&activeCamera->zFar, &left, uiTop, "Far clipping plane (zFar)");
-                uiTop += rowHeight;
-            }
-            { // Projection parameters row (FoV for Perspective, Left/Right/Bottom/Top for Orthographic)
-                float left = uiLeft + margin;
-                if (activeCamera->pType == PTPerspective) {
-                    Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                    GuiDrawText("fov (rad): ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                    left += rect.width + 2;
-
-                    BOX_FLOAT_CLAMP0(&activeCamera->fov, &left, uiTop, "Field of View in radians");
-                } else {
-                    Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                    GuiDrawText("L/R/B/T: ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                    left += rect.width + 2;
-
-                    BOX_FLOAT(&activeCamera->left, &left, uiTop, "Ortho Left");
-                    BOX_FLOAT(&activeCamera->right, &left, uiTop, "Ortho Right");
-                    BOX_FLOAT(&activeCamera->bottom, &left, uiTop, "Ortho Bottom");
-                    BOX_FLOAT(&activeCamera->top, &left, uiTop, "Ortho Top");
-                }
-                uiTop += rowHeight + margin / 2;
-            }
-        }
-
-        { // Camera list controls
-            int rowHeight = 2 * margin;
-            int itemCount = 3;
-            int cameraCount = arrlen(scene->cameras);
-
-            static Rectangle camPanelView = {0};
-            Rectangle scrollRect =
-                (Rectangle){uiLeft - 1, uiTop - 1, uiWidth - 2 * margin + 2, itemCount * (rowHeight + 2)};
-            Rectangle contentRect = scrollRect;
-            contentRect.x += 1;
-            contentRect.y += 1;
-            int scrollBarWidth = GuiGetStyle(LISTVIEW, SCROLLBAR_WIDTH) + 2 * GuiGetStyle(DEFAULT, BORDER_WIDTH);
-            contentRect.width -= scrollBarWidth + 2;
-            contentRect.height = cameraCount * (rowHeight + 2);
-            static Vector2 camPanelScroll = {0, 0};
-            GuiScrollPanel(scrollRect, NULL, contentRect, &camPanelScroll, &camPanelView);
-            int scrollTop = contentRect.y + camPanelScroll.y;
-
-            if (contentRect.height < scrollRect.height) {
-                GuiDrawRectangle((Rectangle){scrollRect.x + scrollRect.width - scrollBarWidth, scrollRect.y + 1,
-                                             scrollBarWidth - 1, scrollRect.height - 2},
-                                 0, WHITE, GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_NORMAL)));
-            }
-
-            uiTop += scrollRect.height + 2;
-            bool lock = !CheckCollisionPointRec(GetMousePosition(), scrollRect) && !GuiIsLocked();
-            if (lock) {
-                GuiLock();
-            }
-
-            BeginScissorMode(camPanelView.x, camPanelView.y, camPanelView.width, camPanelView.height);
-
-            for (int camIndex = 0; camIndex < cameraCount; ++camIndex) {
-                int left = contentRect.x;
-                int right = contentRect.x + contentRect.width;
-
-                {
-                    Rectangle rect = (Rectangle){right - 2 * margin, scrollTop, 2 * margin, 2 * margin};
-                    right -= rect.width + 2;
-
-                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                        tooltip = (cameraCount > 1) ? "Delete Camera" : "Cannot delete the only camera";
-                    }
-
-                    if (GuiButton(rect, GuiIconText(ICON_BIN, NULL)) && cameraCount > 1) {
-                        RemoveCamera(scene, camIndex);
-                        if (scene->activeCameraIndex >= arrlen(scene->cameras)) {
-                            scene->activeCameraIndex = arrlen(scene->cameras) - 1;
-                        }
-                        cameraCount = arrlen(scene->cameras);
-                        break;
-                    }
-                }
-
-                {
-                    const char *projTag = (scene->cameras[camIndex].pType == PTPerspective) ? "Persp" : "Ortho";
-                    const char *label = TextFormat(" Camera %2d (%s)", camIndex, projTag);
-                    Rectangle rect = (Rectangle){left, scrollTop, right - left, 2 * margin};
-
-                    bool hovered = false;
-                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                            scene->activeCameraIndex = camIndex;
-                        }
-                        hovered = true;
-                    }
-
-                    bool active = (camIndex == scene->activeCameraIndex);
-
-                    Color backColor = GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR));
-                    Color textColor = GetColor(GuiGetStyle(DEFAULT, TEXT));
-                    int border = 0;
-                    if (active) {
-                        backColor = GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_PRESSED));
-                        textColor = GetColor(GuiGetStyle(DEFAULT, TEXT_COLOR_PRESSED));
-                    } else if (hovered) {
-                        backColor = GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_FOCUSED));
-                        textColor = GetColor(GuiGetStyle(DEFAULT, TEXT_COLOR_FOCUSED));
-                    }
-                    if (hovered) {
-                        border = 2;
-                    }
-
-                    GuiDrawRectangle(rect, border, GetColor(GuiGetStyle(DEFAULT, BORDER_COLOR_FOCUSED)), backColor);
-                    GuiDrawText(label, rect, TEXT_ALIGN_LEFT, textColor);
-                }
-
-                scrollTop += rowHeight + 2;
-            }
-            EndScissorMode();
-
-            if (lock) {
-                GuiUnlock();
-            }
-        }
-    }
-
-    // ========================================================================
-    // OVERLAYS
-    // ========================================================================
-    static bool showOverlays = true;
-    {
-        Rectangle rect = (Rectangle){uiLeft - margin / 2, uiTop + margin / 2, margin, margin};
-        GuiCheckBox(rect, NULL, &showOverlays);
-
-        GuiLine((Rectangle){uiLeft + margin, uiTop + margin, uiWidth - margin * 2, 0}, "Overlays");
-        uiTop += 2 * margin;
-    }
-
-    if (showOverlays) {
-        float rowHeight = 18;
-        { // Scene overlays row
-            float left = uiLeft + margin;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Cameras", &settings->showCameras);
-            left += 78;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Axes", &settings->showWorldAxes);
-            left += 56;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Stats", &settings->showStats);
-            left += 58;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Wireframe", &settings->showWireframe);
-            left += 86;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "All BBox", &settings->showBoundingBox);
-            uiTop += rowHeight;
-        }
-        { // Active model overlays row
-            Model dummyModel = {};
-            Model *activeModel = &dummyModel;
-            bool lock = false;
-            if (arrlen(scene->models) > 0 && scene->activeModelIndex >= 0 &&
-                scene->activeModelIndex < arrlen(scene->models)) {
-                activeModel = &scene->models[scene->activeModelIndex];
-            } else {
-                lock = !GuiIsLocked();
-            }
-            if (lock) {
-                GuiLock();
-            }
-
-            float left = uiLeft + margin;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "BBox", &activeModel->showBoundingBox);
-            left += 60;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "V-Norm", &activeModel->showVertexNormals);
-            left += 72;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "F-Norm", &activeModel->showFaceNormals);
-            left += 74;
-
-            if (lock) {
-                GuiUnlock();
-            }
-
-            Rectangle labelRect = (Rectangle){left, uiTop, 56, 16};
-            GuiDrawText("normLen: ", labelRect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-            left += labelRect.width + 2;
-            BOX_FLOAT_CLAMP0(&settings->normalLength, &left, uiTop, "Drawn normal vector length");
-            uiTop += rowHeight + margin / 2;
-        }
-    }
-
-    // ========================================================================
-    // RENDER SETTINGS
-    // ========================================================================
-    static bool showRenderSettings = true;
-    {
-        Rectangle rect = (Rectangle){uiLeft - margin / 2, uiTop + margin / 2, margin, margin};
-        GuiCheckBox(rect, NULL, &showRenderSettings);
-
-        GuiLine((Rectangle){uiLeft + margin, uiTop + margin, uiWidth - margin * 2, 0}, "Render Settings");
-        uiTop += 2 * margin;
-    }
-
-    if (showRenderSettings) {
-        float rowHeight = 18;
-        { // Color swatches row
-            float left = uiLeft + margin;
-            Rectangle labelRect = (Rectangle){left, uiTop + 4, 52, 16};
-            GuiDrawText("colors: ", labelRect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-            left += labelRect.width + 2;
-
-            Vec4 *colorPtrs[] = {
-                &settings->backgroundColor,  &settings->wireframeColor,    &settings->activeModelColor,
-                &settings->boundingBoxColor, &settings->vertexNormalColor, &settings->faceNormalColor,
-            };
-            const char *colorTips[] = {
-                "Background Color",   "Wireframe Color",     "Active Model Color",
-                "Bounding Box Color", "Vertex Normal Color", "Face Normal Color",
-            };
-            int colorCount = (int)(sizeof(colorPtrs) / sizeof(colorPtrs[0]));
-            for (int i = 0; i < colorCount; ++i) {
-                Rectangle rect = (Rectangle){left, uiTop, iconButtonSize, iconButtonSize};
-                left += iconButtonSize + 4;
-                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                    tooltip = colorTips[i];
-                }
-                if (GuiButton(rect, NULL)) {
-                    colorPickerValue = colorPtrs[i];
-                    colorPickerValue3 = NULL;
-                    colorPickerX = (int)left + 8;
-                    colorPickerY = uiTop + 8;
-                }
-                GuiDrawRectangle((Rectangle){rect.x + 3, rect.y + 3, rect.width - 6, rect.height - 6}, 1,
-                                 GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)), ColorFromV4(*colorPtrs[i]));
-            }
-            uiTop += iconButtonSize + 4;
-        }
-        { // Viewport row
-            float left = uiLeft + margin;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Scale Win", &settings->scaleWithWindow);
-            left += 96;
-            Rectangle ppuLabel = (Rectangle){left, uiTop, 52, 16};
-            GuiDrawText("px/unit: ", ppuLabel, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-            left += ppuLabel.width + 2;
-            BOX_FLOAT_CLAMP0(&settings->pixelsPerUnit, &left, uiTop, "Pixels per NDC unit (fixed scale mode)");
-            uiTop += rowHeight;
-        }
-        { // Fog row
-            float left = uiLeft + margin;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Fog", &settings->enableFog);
-            left += 54;
-
-            Rectangle fogColorRect = (Rectangle){left, uiTop, 18, 16};
-            left += fogColorRect.width + 6;
-            if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), fogColorRect)) {
-                tooltip = "Fog Color";
-            }
-            if (GuiButton(fogColorRect, NULL)) {
-                colorPickerValue = &settings->fogColor;
-                colorPickerValue3 = NULL;
-                colorPickerX = (int)left + 8;
-                colorPickerY = uiTop + 8;
-            }
-            GuiDrawRectangle(
-                (Rectangle){fogColorRect.x + 2, fogColorRect.y + 2, fogColorRect.width - 4, fogColorRect.height - 4}, 1,
-                GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)), ColorFromV4(settings->fogColor));
-
-            Rectangle nearLabel = (Rectangle){left, uiTop, 36, 16};
-            GuiDrawText("near:", nearLabel, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-            left += nearLabel.width + 2;
-            BOX_FLOAT_CLAMP0(&settings->fogNear, &left, uiTop, "Fog near distance");
-
-            left += 4;
-            Rectangle farLabel = (Rectangle){left, uiTop, 28, 16};
-            GuiDrawText("far:", farLabel, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-            left += farLabel.width + 2;
-            BOX_FLOAT_CLAMP0(&settings->fogFar, &left, uiTop, "Fog far distance");
-            uiTop += rowHeight;
-        }
-        { // HW2-ready toggles row
-            float left = uiLeft + margin;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Backface Cull", &settings->backfaceCulling);
-            left += 112;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "SSAA", &settings->enableSSAA);
-            left += 60;
-            BOX_INT_CLAMP(&settings->ssaaFactor, 2, 4, &left, uiTop, "Supersampling anti-aliasing factor (2x-4x)");
-            uiTop += rowHeight;
-        }
-        { // Z-buffer toggles row
-            float left = uiLeft + margin;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Solid (Z-Buf)", &settings->showSolid);
-            left += 112;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Z-Buffer View", &settings->showZBuffer);
-            left += 116;
-            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Clip Lines", &settings->enableLineClipping);
-            uiTop += rowHeight + margin / 2;
-        }
-    }
-
-    // ========================================================================
-    // LIGHT CONTROLS
-    // ========================================================================
-    static bool showLightControls = true;
-    {
-        Rectangle rect = (Rectangle){uiLeft - margin / 2, uiTop + margin / 2, margin, margin};
-        GuiCheckBox(rect, NULL, &showLightControls);
-
-        GuiLine((Rectangle){uiLeft + margin, uiTop + margin, uiWidth - margin * 2, 0}, "Light Controls");
-        uiTop += 2 * margin;
-    }
-
-    if (showLightControls) {
-        { // Add light buttons
-            float left = uiLeft + margin;
-            static const char *addLightLabels[LIGHT_TYPE_COUNT] = {
-                [LIGHT_AMBIENT] = "+ Ambient",
-                [LIGHT_POINT] = "+ Point",
-                [LIGHT_PARALLEL] = "+ Parallel",
-            };
-            for (int t = 0; t < LIGHT_TYPE_COUNT; ++t) {
-                Rectangle rect = (Rectangle){left, uiTop, margin + GuiGetTextWidth(addLightLabels[t]), 20};
-                left += rect.width + 4;
-                if (GuiButton(rect, addLightLabels[t])) {
-                    AddLight(scene, MakeDefaultLight((LightType)t));
-                    scene->activeLightIndex = (int)arrlen(scene->lights) - 1;
-                }
-            }
-        }
-        uiTop += 24;
-
-        { // Active light inspector
-            LightSource dummyLight = MakeDefaultLight(LIGHT_POINT);
-            LightSource *activeLight = &dummyLight;
-            bool lock = false;
-            if (arrlen(scene->lights) > 0 && scene->activeLightIndex >= 0 &&
-                scene->activeLightIndex < arrlen(scene->lights)) {
-                activeLight = &scene->lights[scene->activeLightIndex];
-            } else {
-                lock = !GuiIsLocked();
-            }
-            if (lock) {
-                GuiLock();
-            }
-
-            float rowHeight = 18;
-            static const char *lightTypeNames[LIGHT_TYPE_COUNT] = {
-                [LIGHT_AMBIENT] = "Ambient",
-                [LIGHT_POINT] = "Point",
-                [LIGHT_PARALLEL] = "Parallel",
-            };
-
-            { // Type, enabled, color, intensity row
-                float left = uiLeft + margin;
-                int lt = (activeLight->type >= 0 && activeLight->type < LIGHT_TYPE_COUNT) ? activeLight->type : 0;
-                Rectangle typeRect = (Rectangle){left, uiTop, 64, 16};
-                left += typeRect.width + 4;
-                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), typeRect)) {
-                    tooltip = "Click to cycle Ambient / Point / Parallel light";
-                }
-                if (GuiButton(typeRect, lightTypeNames[lt])) {
-                    activeLight->type = (LightType)((lt + 1) % LIGHT_TYPE_COUNT);
-                }
-
-                GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "On", &activeLight->enabled);
-                left += 42;
-
-                Rectangle colRect = (Rectangle){left, uiTop, 18, 16};
-                left += colRect.width + 6;
-                if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), colRect)) {
-                    tooltip = "Light Color";
-                }
-                if (GuiButton(colRect, NULL)) {
-                    colorPickerValue = &activeLight->color;
-                    colorPickerValue3 = NULL;
-                    colorPickerX = (int)left + 8;
-                    colorPickerY = uiTop + 8;
-                }
-                GuiDrawRectangle((Rectangle){colRect.x + 2, colRect.y + 2, colRect.width - 4, colRect.height - 4}, 1,
-                                 GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)), ColorFromV4(activeLight->color));
-
-                Rectangle intLabel = (Rectangle){left, uiTop, 56, 16};
-                GuiDrawText("intensity:", intLabel, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += intLabel.width + 2;
-                BOX_FLOAT_CLAMP0(&activeLight->intensity, &left, uiTop, "Light intensity");
-                uiTop += rowHeight;
-            }
-
-            if (activeLight->type == LIGHT_POINT) {
-                float left = uiLeft + margin;
-                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                GuiDrawText("position: ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += rect.width + 2;
-                BOX_FLOAT(&activeLight->position.x, &left, uiTop, "Light Position X");
-                BOX_FLOAT(&activeLight->position.y, &left, uiTop, "Light Position Y");
-                BOX_FLOAT(&activeLight->position.z, &left, uiTop, "Light Position Z");
-                uiTop += rowHeight;
-            } else if (activeLight->type == LIGHT_PARALLEL) {
-                float left = uiLeft + margin;
-                Rectangle rect = (Rectangle){left, uiTop, 80, 16};
-                GuiDrawText("direction: ", rect, TEXT_ALIGN_LEFT, GetColor(GuiGetStyle(DEFAULT, TEXT)));
-                left += rect.width + 2;
-                BOX_FLOAT(&activeLight->direction.x, &left, uiTop, "Light Direction X");
-                BOX_FLOAT(&activeLight->direction.y, &left, uiTop, "Light Direction Y");
-                BOX_FLOAT(&activeLight->direction.z, &left, uiTop, "Light Direction Z");
-                uiTop += rowHeight;
-            }
-
-            if (lock) {
-                GuiUnlock();
-            }
-        }
-
-        { // Light list controls
-            int rowHeight = 20;
-            int itemCount = 2;
-            int lightCount = (int)arrlen(scene->lights);
-
-            static Rectangle lightPanelView = {0};
-            Rectangle scrollRect =
-                (Rectangle){uiLeft - 1, uiTop - 1, uiWidth - 2 * margin + 2, itemCount * (rowHeight + 2)};
-            Rectangle contentRect = scrollRect;
-            contentRect.x += 1;
-            contentRect.y += 1;
-            int scrollBarWidth = GuiGetStyle(LISTVIEW, SCROLLBAR_WIDTH) + 2 * GuiGetStyle(DEFAULT, BORDER_WIDTH);
-            contentRect.width -= scrollBarWidth + 2;
-            contentRect.height = lightCount * (rowHeight + 2);
-            static Vector2 lightPanelScroll = {0, 0};
-            GuiScrollPanel(scrollRect, NULL, contentRect, &lightPanelScroll, &lightPanelView);
-            int scrollTop = (int)(contentRect.y + lightPanelScroll.y);
-
-            if (contentRect.height < scrollRect.height) {
-                GuiDrawRectangle((Rectangle){scrollRect.x + scrollRect.width - scrollBarWidth, scrollRect.y + 1,
-                                             scrollBarWidth - 1, scrollRect.height - 2},
-                                 0, WHITE, GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_NORMAL)));
-            }
-
-            uiTop += (int)scrollRect.height + 2;
-            bool lock = !CheckCollisionPointRec(GetMousePosition(), scrollRect) && !GuiIsLocked();
-            if (lock) {
-                GuiLock();
-            }
-
-            BeginScissorMode(lightPanelView.x, lightPanelView.y, lightPanelView.width, lightPanelView.height);
-            static const char *lightTags[LIGHT_TYPE_COUNT] = {
-                [LIGHT_AMBIENT] = "Ambient",
-                [LIGHT_POINT] = "Point",
-                [LIGHT_PARALLEL] = "Parallel",
-            };
-            for (int lightIndex = 0; lightIndex < lightCount; ++lightIndex) {
-                LightSource *light = &scene->lights[lightIndex];
-                int left = (int)contentRect.x;
-                int right = (int)(contentRect.x + contentRect.width);
-
-                {
-                    Rectangle rect = (Rectangle){left, scrollTop, rowHeight, rowHeight};
-                    left += rowHeight + 2;
-                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                        tooltip = "Enable/Disable Light";
-                    }
-                    GuiToggle(rect, GuiIconText(light->enabled ? ICON_EYE_ON : ICON_EYE_OFF, NULL), &light->enabled);
-                }
-                {
-                    Rectangle rect = (Rectangle){right - rowHeight, scrollTop, rowHeight, rowHeight};
-                    right -= rowHeight + 2;
-                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                        tooltip = "Delete Light";
-                    }
-                    if (GuiButton(rect, GuiIconText(ICON_BIN, NULL))) {
-                        RemoveLight(scene, lightIndex);
-                        if (scene->activeLightIndex >= (int)arrlen(scene->lights)) {
-                            scene->activeLightIndex = (int)arrlen(scene->lights) - 1;
-                        }
-                        break;
-                    }
-                }
-                {
-                    int lt = (light->type >= 0 && light->type < LIGHT_TYPE_COUNT) ? light->type : 0;
-                    const char *label = TextFormat(" Light %2d (%s)", lightIndex, lightTags[lt]);
-                    Rectangle rect = (Rectangle){left, scrollTop, right - left, rowHeight};
-
-                    bool hovered = false;
-                    if (!GuiIsLocked() && CheckCollisionPointRec(GetMousePosition(), rect)) {
-                        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                            scene->activeLightIndex = lightIndex;
-                        }
-                        hovered = true;
-                    }
-
-                    bool active = (lightIndex == scene->activeLightIndex);
-                    Color backColor = GetColor(GuiGetStyle(DEFAULT, BACKGROUND_COLOR));
-                    Color textColor = GetColor(GuiGetStyle(DEFAULT, TEXT));
-                    int border = hovered ? 2 : 0;
-                    if (active) {
-                        backColor = GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_PRESSED));
-                        textColor = GetColor(GuiGetStyle(DEFAULT, TEXT_COLOR_PRESSED));
-                    } else if (hovered) {
-                        backColor = GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_FOCUSED));
-                        textColor = GetColor(GuiGetStyle(DEFAULT, TEXT_COLOR_FOCUSED));
-                    }
-
-                    GuiDrawRectangle(rect, border, GetColor(GuiGetStyle(DEFAULT, BORDER_COLOR_FOCUSED)), backColor);
-                    GuiDrawText(label, rect, TEXT_ALIGN_LEFT, textColor);
-                }
-                scrollTop += rowHeight + 2;
-            }
-            EndScissorMode();
-
-            if (lock) {
-                GuiUnlock();
-            }
-        }
-    }
-
-    // Global GUI elements that are drawn after all the other stuff (and maybe on top of it).
-    // Those elements should also be always responsive, so we always unlock before drawing it.
+    DrawTopToolbar(&ui);
+    DrawModelControlsSection(&ui);
+    DrawCameraControlsSection(&ui);
+    DrawOverlaysSection(&ui);
+    DrawRenderSettingsSection(&ui);
+    DrawLightControlsSection(&ui);
+
+    // Global overlays (tooltips, color picker, file dialog) always render unlocked on top
     GuiUnlock();
-    if (tooltip != NULL) {
+    if (ui.tooltip != NULL) {
         Vector2 mouse = GetMousePosition();
-        Tooltip(tooltip, mouse.x, mouse.y);
+        Tooltip(ui.tooltip, (int)mouse.x, (int)mouse.y);
     }
-
-    if (colorPickerValue != NULL || colorPickerValue3 != NULL) {
-        int padding = GuiGetStyle(COLORPICKER, HUEBAR_PADDING) + GuiGetStyle(COLORPICKER, HUEBAR_WIDTH);
-        int size = 100;
-        int extraH = (colorPickerValue != NULL) ? padding : 0;
-        int x = MIN(MAX(0, colorPickerX - size / 2), settings->width - size - padding);
-        int y = MIN(MAX(0, colorPickerY - size / 2), settings->height - size - extraH);
-        Rectangle rect = (Rectangle){x, y, size, size};
-        Rectangle bounds = (Rectangle){x, y, size + padding, size + extraH};
-        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !CheckCollisionPointRec(GetMousePosition(), bounds)) {
-            colorPickerValue = NULL;
-            colorPickerValue3 = NULL;
-        } else {
-            GuiDrawRectangle(bounds, 1, GetColor(GuiGetStyle(BORDER, BORDER_COLOR_NORMAL)),
-                             GetColor(GuiGetStyle(DEFAULT, BASE_COLOR_NORMAL)));
-            static float hue = 0.f;
-            Vec3 curRgb = (colorPickerValue != NULL) ? colorPickerValue->rgb : *colorPickerValue3;
-            Vector3 hsv = ConvertRGBtoHSV((Vector3){curRgb.r, curRgb.g, curRgb.b});
-            GuiColorPanelHSV(rect, NULL, &hsv);
-            if (hsv.y > 0.f && hsv.z > 0.f) {
-                hue = hsv.y;
-            } else {
-                hsv.y = hue;
-            }
-
-            Rectangle rectHue = {(float)rect.x + rect.width + GuiGetStyle(COLORPICKER, HUEBAR_PADDING), (float)rect.y,
-                                 (float)GuiGetStyle(COLORPICKER, HUEBAR_WIDTH), (float)rect.height};
-            GuiColorBarHue(rectHue, NULL, &hsv.x);
-
-            if (colorPickerValue != NULL) {
-                Rectangle rectAlpha = {rect.x, rect.y + rect.height + GuiGetStyle(COLORPICKER, HUEBAR_PADDING),
-                                       rect.width, GuiGetStyle(COLORPICKER, HUEBAR_WIDTH)};
-                GuiColorBarAlpha(rectAlpha, NULL, &colorPickerValue->a);
-            }
-
-            Vector3 rgb = ConvertHSVtoRGB(hsv);
-            if (colorPickerValue != NULL) {
-                colorPickerValue->rgb = (Vec3){rgb.x, rgb.y, rgb.z};
-            } else {
-                *colorPickerValue3 = (Vec3){rgb.x, rgb.y, rgb.z};
-            }
-        }
-    }
-
-    {
-        if (IsKeyPressed(KEY_ESCAPE)) {
-            fileDialogState.windowActive = false;
-        }
-        GuiWindowFileDialog(&fileDialogState);
-
-        if (fileDialogState.SelectFilePressed) {
-            switch (fileDialogOperation) {
-                case FILE_DIALOG_LOAD_MODEL: {
-                    const char *fullPath =
-                        TextFormat("%s" PATH_SEPERATOR "%s", fileDialogState.dirPathText, fileDialogState.fileNameText);
-                    TraceLog(LOG_INFO, "Selected file: %s", fullPath);
-                    if (FileExists(fullPath)) {
-                        AddModel(scene, LoadModelFromObjFile(fullPath));
-                        scene->activeModelIndex = arrlen(scene->models) - 1;
-                    }
-                } break;
-            }
-            fileDialogState.SelectFilePressed = false;
-        }
-    }
+    DrawColorPickerPopup(&ui);
+    HandleFileDialog(&ui);
 }
