@@ -17,6 +17,6 @@ void DrawModelFaceNormals(Renderer *renderer, Mat4 projMat, const Model *m);
 
 // Single render pass for all enabled per-model overlays (wireframe, bounding box, normals)
 void DrawModelOverlays(Scene *scene, Renderer *renderer);
-void liangBarskyClipper(Vec3 pnt0, Vec3 pnt1, Vec3 *clippedPoints);
+void liangBarskyClipper(Vec4 pnt0, Vec4 pnt1, Vec4 *clippedPoints);
 
 #endif // WIREFRAME_HEADER

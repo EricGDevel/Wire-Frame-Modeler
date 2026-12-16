@@ -203,24 +203,24 @@ void DrawModelOverlays(Scene *scene, Renderer *renderer) {
     }
 }
 
-void liangBarskyClipper(Vec3 pnt0, Vec3 pnt1, Vec3 *clippedPoints){
-    Vec3 delta = V3Sub(pnt1, pnt0);
+void liangBarskyClipper(Vec4 pnt0, Vec4 pnt1, Vec4 *clippedPoints){
+    Vec4 delta = V4Sub(pnt1, pnt0);
 
-    float p1 = -delta.x;
-    float p2 = delta.x;
-    float p3 = -delta.y;
-    float p4 = delta.y;
-    float p5 = -delta.z;
-    float p6 = delta.z;
+    float p1 = delta.w-delta.x;
+    float p2 = delta.w+delta.x;
+    float p3 = delta.w-delta.y;
+    float p4 = delta.w+delta.y;
+    float p5 = delta.w-delta.z;
+    float p6 = delta.w+delta.z;
     float p[6] = {p1,p2,p3,p4,p5,p6};
 
-    // clipping to a unit cube [-1,1]^3
-    float q1 = pnt0.x - (-1);
-    float q2 = 1 - pnt0.x;
-    float q3 = pnt0.y - (-1);
-    float q4 = 1 - pnt0.y;
-    float q5 = pnt0.z - (-1);
-    float q6 = 1 - pnt0.z;
+    // clipping to a unit cube [-w,w]^3
+    float q1 = pnt0.x - (-pnt0.w);
+    float q2 = pnt0.w - pnt0.x;
+    float q3 = pnt0.y - (-pnt0.w);
+    float q4 = pnt0.w - pnt0.y;
+    float q5 = pnt0.z - (-pnt0.w);
+    float q6 = pnt0.w - pnt0.z;
     float q[6] = {q1,q2,q3,q4,q5,q6};
     
     float u1arr[6] = {0,0,0,0,0,0};
@@ -229,7 +229,6 @@ void liangBarskyClipper(Vec3 pnt0, Vec3 pnt1, Vec3 *clippedPoints){
     // if the line is outside the cube, return NULL and gtfo
     for (int i = 0; i < 6; i++) {
         if(p[i] == 0 && q[i] < 0){
-            clippedPoints = NULL;
             return;
         } else if (p[i] < 0) {
             u1arr[i] = q[i]/p[i];
@@ -244,9 +243,9 @@ void liangBarskyClipper(Vec3 pnt0, Vec3 pnt1, Vec3 *clippedPoints){
         u1 = MAX(u1, u1arr[i]);
         u2 = MIN(u2, u2arr[i]);
     }
-    if(u1 > u2){clippedPoints = NULL; return;}//the line is outside the cube - return NULL and gtfo
-    Vec3 clippedStart = V3Add(pnt0, V3MulS(delta, u1));
-    Vec3 clippedEnd = V3Add(pnt0, V3MulS(delta, u2));
+    if(u1 > u2){return;}//the line is outside the cube - return NULL and gtfo
+    Vec4 clippedStart = V4Add(pnt0, V4MulS(delta, u1));
+    Vec4 clippedEnd = V4Add(pnt0, V4MulS(delta, u2));
     clippedPoints[0] = clippedStart;
     clippedPoints[1] = clippedEnd;
 }
