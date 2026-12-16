@@ -3,6 +3,16 @@
 #include <math.h>
 #include "stb_ds.h" // For dynamic arrays
 
+ShadeVertex LerpShadeVertex(ShadeVertex a, float t, ShadeVertex b) {
+    return (ShadeVertex){
+        .clipPos = V4Lerp(a.clipPos, t, b.clipPos),
+        .screenPos = V3Lerp(a.screenPos, t, b.screenPos),
+        .worldPos = V3Lerp(a.worldPos, t, b.worldPos),
+        .normal = V3Lerp(a.normal, t, b.normal),
+        .color = V4Lerp(a.color, t, b.color),
+    };
+}
+
 ShadeContext MakeShadeContext(const Scene *scene, const Model *model, bool backfaceCulling) {
     Vec3 camPos = (Vec3){0.0f, 0.0f, 3.0f};
     if (arrlen(scene->cameras) > 0 && scene->activeCameraIndex >= 0 &&
@@ -86,17 +96,11 @@ Vec4 ShadeFlat(const ShadeContext *context, Vec3 a, Vec3 b, Vec3 c) {
 }
 
 Vec4 ShadeGouraudVertex(const ShadeContext *context, Vec3 vertexPos, Vec3 vertexNormal) {
-    // TODO: implement Gouraud shading for one triangle corner
-    (void)vertexPos;
-    (void)vertexNormal;
-    Vec3 d = context->model->material.diffuseColor;
-    return (Vec4){d.r, d.g, d.b, 1.0f};
+    vertexNormal = V3Normalize(vertexNormal);
+    return ShadePoint(context, vertexPos, vertexNormal);
 }
 
 Vec4 ShadePhongPixel(const ShadeContext *context, Vec3 pixelPos, Vec3 normal) {
-    // TODO: implement Phong shading for one pixel
-    (void)pixelPos;
-    (void)normal;
-    Vec3 d = context->model->material.diffuseColor;
-    return (Vec4){d.r, d.g, d.b, 1.0f};
+    normal = V3Normalize(normal);
+    return ShadePoint(context, pixelPos, normal);
 }

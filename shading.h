@@ -15,10 +15,14 @@ typedef struct ShadeContext {
 // Data stored for each corner of a triangle as it gets clipped and drawn.
 typedef struct ShadeVertex {
     Vec4 clipPos;
+    Vec3 screenPos; // Screen-space (x, y) in pixels and z in NDC [-1, 1], filled after clipping
     Vec3 worldPos;
     Vec3 normal;
     Vec4 color; // Used by Flat (one color for the whole triangle) and Gouraud (one color per corner)
 } ShadeVertex;
+
+// Blends all fields of two ShadeVertex structs by fraction t in [0, 1].
+ShadeVertex LerpShadeVertex(ShadeVertex a, float t, ShadeVertex b);
 
 // Collects the scene, model, active camera position, and backface-culling flag for shading.
 ShadeContext MakeShadeContext(const Scene *scene, const Model *model, bool backfaceCulling);

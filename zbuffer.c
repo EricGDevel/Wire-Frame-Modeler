@@ -56,15 +56,15 @@ static bool IsTriangleOutsideView(Vec4 a, Vec4 b, Vec4 c) {
 // Writes 0, 3, or 4 corners into out and returns how many were written.
 // Ref: https://en.wikipedia.org/wiki/Sutherland%E2%80%93Hodgman_algorithm
 // Ref: https://fabiensanglard.net/polygon_codec/clippingdocument/Clipping.pdf
-static int ClipTriangleNearPlane(Vec4 a, Vec4 b, Vec4 c, Vec4 out[4]) {
-    Vec4 corners[3] = {a, b, c};
+static int ClipTriangleNearPlane(ShadeVertex a, ShadeVertex b, ShadeVertex c, ShadeVertex out[4]) {
+    ShadeVertex corners[3] = {a, b, c};
     int count = 0;
 
     for (int i = 0; i < 3; ++i) {
-        Vec4 curr = corners[i];
-        Vec4 next = corners[(i + 1) % 3];
-        float distCurr = curr.z + curr.w;
-        float distNext = next.z + next.w;
+        ShadeVertex curr = corners[i];
+        ShadeVertex next = corners[(i + 1) % 3];
+        float distCurr = curr.clipPos.z + curr.clipPos.w;
+        float distNext = next.clipPos.z + next.clipPos.w;
         bool currInside = (distCurr >= 0.0f);
         bool nextInside = (distNext >= 0.0f);
 
@@ -75,39 +75,59 @@ static int ClipTriangleNearPlane(Vec4 a, Vec4 b, Vec4 c, Vec4 out[4]) {
             float diff = distCurr - distNext;
             if (fabsf(diff) > EPSILON) {
                 float t = distCurr / diff;
-                out[count++] = V4Lerp(curr, t, next);
+                out[count++] = LerpShadeVertex(curr, t, next);
             }
         }
     }
     return count;
 }
 
-// Draws one horizontal row of pixels at row y between leftX and rightX, stepping depth z across the row.
+// Draws one horizontal row of pixels at row y between left and right edge points, stepping depth z across the row.
 // Ref: https://learn.microsoft.com/en-us/windows/win32/direct3d11/d3d10-graphics-programming-guide-rasterizer-stage-rules
 // Ref: https://www.scratchapixel.com/lessons/3d-basic-rendering/rasterization-practical-implementation/rasterization-stage.html
-static void DrawHorizontalSpan(Renderer *renderer, int y, float leftX, float leftZ, float rightX, float rightZ,
-                               Vec4 color) {
-    if (leftX > rightX) {
-        float tmpX = leftX; leftX = rightX; rightX = tmpX;
-        float tmpZ = leftZ; leftZ = rightZ; rightZ = tmpZ;
+static void DrawHorizontalSpan(Renderer *renderer, const ShadeContext *shadeContext, int y, ShadeVertex left,
+                               ShadeVertex right) {
+    if (left.screenPos.x > right.screenPos.x) {
+        ShadeVertex tmp = left;
+        left = right;
+        right = tmp;
     }
 
     int width = renderer->settings->width;
-    int xStart = (int)ceilf(leftX - 0.5f);
-    int xEnd = (int)ceilf(rightX - 0.5f) - 1;
+    int xStart = (int)ceilf(left.screenPos.x - 0.5f);
+    int xEnd = (int)ceilf(right.screenPos.x - 0.5f) - 1;
     if (xStart < 0) xStart = 0;
     if (xEnd >= width) xEnd = width - 1;
     if (xStart > xEnd) {
         return;
     }
 
-    float dx = rightX - leftX;
-    float zStep = (dx > 1e-6f) ? ((rightZ - leftZ) / dx) : 0.0f;
-    float z = leftZ + (((float)xStart + 0.5f) - leftX) * zStep;
+    float dx = right.screenPos.x - left.screenPos.x;
+    float zStep = (dx > 1e-6f) ? ((right.screenPos.z - left.screenPos.z) / dx) : 0.0f;
+    float z = left.screenPos.z + (((float)xStart + 0.5f) - left.screenPos.x) * zStep;
+    int rowOffset = y * width;
 
-    for (int x = xStart; x <= xEnd; ++x) {
+    for (int x = xStart; x <= xEnd; ++x, z += zStep) {
+        Vec4 color = left.color;
+        switch (shadeContext->model->shadingMode) {
+            case SHADING_GOURAUD: {
+                float t = (dx > EPSILON) ? (((float)x + 0.5f - left.screenPos.x) / dx) : 0.0f;
+                color = V4Lerp(left.color, t, right.color);
+            } break;
+            case SHADING_PHONG: {
+                if (z < -1.0f || z > 1.0f || z >= renderer->zBuffer[rowOffset + x]) {
+                    continue;
+                }
+                float t = (dx > EPSILON) ? (((float)x + 0.5f - left.screenPos.x) / dx) : 0.0f;
+                ShadeVertex pixel = LerpShadeVertex(left, t, right);
+                color = ShadePhongPixel(shadeContext, pixel.worldPos, pixel.normal);
+            } break;
+            case SHADING_FLAT:
+            default: {
+                color = left.color;
+            } break;
+        }
         PlotPixelZ(renderer, x, y, z, color);
-        z += zStep;
     }
 }
 
@@ -115,8 +135,10 @@ static void DrawHorizontalSpan(Renderer *renderer, int y, float leftX, float lef
 // Ref: https://en.wikipedia.org/wiki/Scanline_rendering
 // Ref: https://en.wikipedia.org/wiki/Back-face_culling
 // Ref: https://www.scratchapixel.com/lessons/3d-basic-rendering/rasterization-practical-implementation/visibility-problem-depth-buffer-depth-interpolation.html
-static void DrawTriangleZ(Renderer *renderer, Vec3 v0, Vec3 v1, Vec3 v2, Vec4 color) {
-    float signedArea = (v1.x - v0.x) * (v2.y - v0.y) - (v2.x - v0.x) * (v1.y - v0.y);
+static void DrawTriangleZ(Renderer *renderer, const ShadeContext *shadeContext, ShadeVertex v0, ShadeVertex v1,
+                          ShadeVertex v2) {
+    float signedArea = (v1.screenPos.x - v0.screenPos.x) * (v2.screenPos.y - v0.screenPos.y) -
+                       (v2.screenPos.x - v0.screenPos.x) * (v1.screenPos.y - v0.screenPos.y);
     if (renderer->settings->backfaceCulling) {
         if (signedArea <= 0.0f) {
             return;
@@ -125,49 +147,49 @@ static void DrawTriangleZ(Renderer *renderer, Vec3 v0, Vec3 v1, Vec3 v2, Vec4 co
         return;
     }
 
-    // Sort corners from top to bottom: v0.y <= v1.y <= v2.y
-    if (v0.y > v1.y) { Vec3 tmp = v0; v0 = v1; v1 = tmp; }
-    if (v1.y > v2.y) { Vec3 tmp = v1; v1 = v2; v2 = tmp; }
-    if (v0.y > v1.y) { Vec3 tmp = v0; v0 = v1; v1 = tmp; }
+    // Sort corners from top to bottom: v0.screenPos.y <= v1.screenPos.y <= v2.screenPos.y
+    if (v0.screenPos.y > v1.screenPos.y) { ShadeVertex tmp = v0; v0 = v1; v1 = tmp; }
+    if (v1.screenPos.y > v2.screenPos.y) { ShadeVertex tmp = v1; v1 = v2; v2 = tmp; }
+    if (v0.screenPos.y > v1.screenPos.y) { ShadeVertex tmp = v0; v0 = v1; v1 = tmp; }
 
-    float totalHeight = v2.y - v0.y;
+    float totalHeight = v2.screenPos.y - v0.screenPos.y;
     if (totalHeight < 1e-6f) {
         return;
     }
 
     int height = renderer->settings->height;
-    int yStart = (int)ceilf(v0.y - 0.5f);
-    int yEnd = (int)ceilf(v2.y - 0.5f) - 1;
+    int yStart = (int)ceilf(v0.screenPos.y - 0.5f);
+    int yEnd = (int)ceilf(v2.screenPos.y - 0.5f) - 1;
     if (yStart < 0) yStart = 0;
     if (yEnd >= height) yEnd = height - 1;
     if (yStart > yEnd) {
         return;
     }
 
-    float topHeight = v1.y - v0.y;
-    float bottomHeight = v2.y - v1.y;
+    float topHeight = v1.screenPos.y - v0.screenPos.y;
+    float bottomHeight = v2.screenPos.y - v1.screenPos.y;
 
     for (int y = yStart; y <= yEnd; ++y) {
         float rowY = (float)y + 0.5f;
-        float tLong = (rowY - v0.y) / totalHeight;
-        Vec3 longEdge = V3Lerp(v0, tLong, v2);
+        float tLong = (rowY - v0.screenPos.y) / totalHeight;
+        ShadeVertex longEdge = LerpShadeVertex(v0, tLong, v2);
 
-        Vec3 shortEdge;
-        if (rowY < v1.y) {
+        ShadeVertex shortEdge;
+        if (rowY < v1.screenPos.y) {
             if (topHeight < 1e-6f) {
                 continue;
             }
-            float tShort = (rowY - v0.y) / topHeight;
-            shortEdge = V3Lerp(v0, tShort, v1);
+            float tShort = (rowY - v0.screenPos.y) / topHeight;
+            shortEdge = LerpShadeVertex(v0, tShort, v1);
         } else {
             if (bottomHeight < 1e-6f) {
                 continue;
             }
-            float tShort = (rowY - v1.y) / bottomHeight;
-            shortEdge = V3Lerp(v1, tShort, v2);
+            float tShort = (rowY - v1.screenPos.y) / bottomHeight;
+            shortEdge = LerpShadeVertex(v1, tShort, v2);
         }
 
-        DrawHorizontalSpan(renderer, y, longEdge.x, longEdge.z, shortEdge.x, shortEdge.z, color);
+        DrawHorizontalSpan(renderer, shadeContext, y, longEdge, shortEdge);
     }
 }
 
@@ -233,41 +255,46 @@ void DrawModelsSolid(Scene *scene, Renderer *renderer) {
                 continue;
             }
 
-            Vec4 clipped[4];
-            int clippedCount = ClipTriangleNearPlane(aClip, bClip, cClip, clipped);
-            if (clippedCount < 3) {
-                continue;
-            }
-
             Vec3 wA, wB, wC;
             TransformFaceToWorld(m, a, b, c, &wA, &wB, &wC);
 
-            Vec4 faceColor;
             Vec3 wNA, wNB, wNC;
             if (!GetFaceWorldNormals(m, f, &wNA, &wNB, &wNC)) {
                 // Fall back to using face normal
                 wNA = wNB = wNC = CalcFaceNormal(wA, wB, wC);
             }
+
+            ShadeVertex vA = {.clipPos = aClip, .worldPos = wA, .normal = wNA};
+            ShadeVertex vB = {.clipPos = bClip, .worldPos = wB, .normal = wNB};
+            ShadeVertex vC = {.clipPos = cClip, .worldPos = wC, .normal = wNC};
+
             switch (m->shadingMode) {
-                case SHADING_GOURAUD:
-                    // TODO: compute a color at each corner via ShadeGouraudVertex and blend it across the triangle
-                    faceColor = ShadeFlat(&shadeContext, wA, wB, wC);
-                    break;
-                case SHADING_PHONG:
-                    // TODO: blend world positions & normals across the triangle and call ShadePhongPixel at each pixel
-                    faceColor = ShadeFlat(&shadeContext, wA, wB, wC);
-                    break;
+                case SHADING_GOURAUD: {
+                    vA.color = ShadeGouraudVertex(&shadeContext, wA, wNA);
+                    vB.color = ShadeGouraudVertex(&shadeContext, wB, wNB);
+                    vC.color = ShadeGouraudVertex(&shadeContext, wC, wNC);
+                } break;
+                case SHADING_PHONG: {
+                    // TODO: worldPos and normal are already on vA/vB/vC; call ShadePhongPixel inside DrawHorizontalSpan
+                } break;
                 case SHADING_FLAT:
-                default:
-                    faceColor = ShadeFlat(&shadeContext, wA, wB, wC);
-                    break;
+                default: {
+                    Vec4 faceColor = ShadeFlat(&shadeContext, wA, wB, wC);
+                    vA.color = vB.color = vC.color = faceColor;
+                } break;
             }
 
-            Vec3 screen0 = ClipToScreen(clipped[0], renderer);
+            ShadeVertex clipped[4];
+            int clippedCount = ClipTriangleNearPlane(vA, vB, vC, clipped);
+            if (clippedCount < 3) {
+                continue;
+            }
+
+            for (int k = 0; k < clippedCount; ++k) {
+                clipped[k].screenPos = ClipToScreen(clipped[k].clipPos, renderer);
+            }
             for (int k = 1; k < clippedCount - 1; ++k) {
-                Vec3 screen1 = ClipToScreen(clipped[k], renderer);
-                Vec3 screen2 = ClipToScreen(clipped[k + 1], renderer);
-                DrawTriangleZ(renderer, screen0, screen1, screen2, faceColor);
+                DrawTriangleZ(renderer, &shadeContext, clipped[0], clipped[k], clipped[k + 1]);
             }
         }
     }
