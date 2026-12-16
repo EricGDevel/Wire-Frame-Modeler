@@ -712,7 +712,6 @@ static Mat4 M4DivS(Mat4 m, float s) {
 
 static Vec4 M4MulV4(Mat4 m, Vec4 v) {
     Vec4 result = (Vec4){0.0f, 0.0f, 0.0f, 0.0f};
-    // DONE?(student)
     for (int i = 0; i < 4; i++) {
         for (int j = 0; j < 4; j++) {
             result.values[i] += m.rows[i].values[j] * v.values[j];
@@ -732,7 +731,6 @@ static Vec3 M4MulV3(Mat4 m, Vec3 v) {
 
 static Mat4 M4MulM4(Mat4 m1, Mat4 m2) {
     Mat4 result = {};
-    // DONE?(student)
     for (int i = 0; i < 4; i++) {
         for (int j = 0; j < 4; j++) {
             result.rows[i].values[j] = 0;
@@ -750,7 +748,6 @@ static bool M4Eq(Mat4 m1, Mat4 m2) {
 
 static Mat4 M4Transpose(Mat4 m) {
     Mat4 result = {};
-    // DONE?(student)
     for (int i = 0; i < 4; i++) {
         for (int j = 0; j < 4; j++) {
             result.rows[j].values[i] = m.rows[i].values[j]; //locality optimization?
@@ -789,7 +786,6 @@ static Mat4 M4DiagS(float s) { return M4Diag(s, s, s, s); }
 
 static float M4Det(Mat4 m) {
     float result = 0.f;
-    // DONE?(student)
     // d_ij := determinant without columns i,j and without the first two rows
     float d01 = 0.0f, d02 = 0.0f, d03 = 0.0f, d12 = 0.0f, d13 = 0.0f, d23 = 0.0f;
     d01 = m.s22 * m.s33 - m.s23 * m.s32;
@@ -822,7 +818,6 @@ static Mat4 M4Rotate(float theta, Vec3 axis) {
 
 static Mat4 M4RotateV(Vec3 source, Vec3 dest) {
     Mat4 result = {};
-    // DONE?(student)
     result = M3toM4(M3RotateV(source, dest));
     return result;
 }
@@ -835,7 +830,6 @@ static Mat4 M4ScaleS(float s) { return M4Scale(s, s, s); }
 
 static Mat4 M4Translate(Vec3 v) {
     Mat4 result = M4DiagS(1.f);
-    // DONE?(student)
     result.s03 = v.x;
     result.s13 = v.y;
     result.s23 = v.z;
@@ -864,8 +858,6 @@ static Mat4 M4Orthographic(float left, float right, float bottom, float top, flo
                    0,
                    0,
                    1};
-    // DONE?(student)
-    // TODO: add M that sets z=0 if doesn't work
     return result;
 }
 
@@ -899,7 +891,6 @@ static Mat4 M4Perspective(float fov, float aspect, float zNear, float zFar) {
     right = top * aspect;
     left = -right;
     Mat4 result = M4Frustum(left, right, bottom, top, zNear, zFar);
-    // DONE?(student)
     return result;
 }
 
@@ -908,7 +899,6 @@ static Mat4 M4LookAt(Vec3 eye, Vec3 target, Vec3 up) {
     Vec3 n = V3Normalize(V3Sub(eye, target));
     Vec3 u = V3Normalize(V3Cross(up, n));
     Vec3 v = V3Normalize(V3Cross(n, u));
-    // DONE?(student)
     return M4MulM4(M3toM4((Mat3){.r0 = u, .r1 = v, .r2 = n}), M4Translate(V3Neg(eye)));
 }
 
