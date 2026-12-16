@@ -1388,6 +1388,8 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
             GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Solid (Z-Buf)", &settings->showSolid);
             left += 112;
             GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Z-Buffer View", &settings->showZBuffer);
+            left += 116;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Clip Lines", &settings->enableLineClipping);
             uiTop += rowHeight + margin / 2;
         }
     }

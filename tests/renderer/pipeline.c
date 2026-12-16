@@ -6,6 +6,7 @@
 #include "../../renderer.h"
 #include "../../scene.h"
 #include "../../primitives.h"
+#include "../../wireframe.h"
 
 // Internal renderer functions with external linkage in renderer.c
 void plotPixel(Renderer *renderer, const int x, const int y, const Vec4 color);
@@ -307,6 +308,77 @@ static void TestBoundingBox(void) {
     free(renderer.pixels);
 }
 
+static void TestClipToNDCAndDrawNDCLine(void) {
+    RenderSettings settings;
+    Renderer renderer = MakeTestRenderer(&settings, 200, 200);
+    Vec4 bg = (Vec4){0.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 white = (Vec4){1.0f, 1.0f, 1.0f, 1.0f};
+    for (int i = 0; i < 200 * 200; ++i) {
+        renderer.pixels[i] = bg;
+    }
+
+    Vec4 clipPt = (Vec4){0.5f, -0.25f, 0.75f, 2.0f};
+    Vec3 ndc = ClipToNDC(clipPt);
+    EXPECT_VEC3("ClipToNDC divides xyz by w", ndc, ((Vec3){0.25f, -0.125f, 0.375f}));
+    EXPECT_VEC3("NDCToScreen(ClipToNDC(v)) matches ClipToScreen(v)", NDCToScreen(ndc, &renderer),
+                ClipToScreen(clipPt, &renderer));
+
+    // DrawNDCLine draws directly from post-w-divide NDC coordinates
+    DrawNDCLine(&renderer, (Vec3){-0.1f, 0.0f, 0.0f}, (Vec3){0.1f, 0.0f, 0.0f}, white);
+    EXPECT_TRUE("DrawNDCLine draws pixels from NDC endpoints", CountPixelsWithColor(&renderer, white) > 0);
+
+    free(renderer.pixels);
+}
+
+static void TestLiangBarskyClipper(void) {
+    // 1. Fully inside [-w, w]^3
+    Vec4 out[2];
+    Vec4 aIn = (Vec4){0.5f, -0.5f, 0.0f, 2.0f};
+    Vec4 bIn = (Vec4){-0.5f, 0.5f, 1.0f, 2.0f};
+    EXPECT_TRUE("Liang-Barsky accepts segment fully inside [-w, w]^3", liangBarskyClipper(aIn, bIn, out));
+    EXPECT_VEC4("Liang-Barsky preserves start inside", out[0], aIn);
+    EXPECT_VEC4("Liang-Barsky preserves end inside", out[1], bIn);
+
+    // 2. Partially outside X right plane (x <= w)
+    Vec4 aPart = (Vec4){0.0f, 0.0f, 0.0f, 2.0f};
+    Vec4 bPart = (Vec4){4.0f, 0.0f, 0.0f, 2.0f};
+    EXPECT_TRUE("Liang-Barsky clips segment crossing x = w", liangBarskyClipper(aPart, bPart, out));
+    EXPECT_VEC4("Liang-Barsky clipped start unchanged", out[0], aPart);
+    EXPECT_VEC4("Liang-Barsky clipped end clamped to x = w", out[1], ((Vec4){2.0f, 0.0f, 0.0f, 2.0f}));
+
+    // 3. Completely outside
+    Vec4 aOut = (Vec4){3.0f, 0.0f, 0.0f, 2.0f};
+    Vec4 bOut = (Vec4){5.0f, 0.0f, 0.0f, 2.0f};
+    EXPECT_TRUE("Liang-Barsky rejects segment outside [-w, w]^3", !liangBarskyClipper(aOut, bOut, out));
+
+    // 4. Crossing behind camera (w < 0 to w > 0) clips cleanly at near plane z = -w with positive w
+    Vec4 behind = (Vec4){0.0f, 0.0f, -2.0f, -1.0f}; // z + w = -3 < 0
+    Vec4 front = (Vec4){0.0f, 0.0f, 0.0f, 2.0f};    // z + w = +2 > 0
+    EXPECT_TRUE("Liang-Barsky clips segment crossing w <= 0", liangBarskyClipper(behind, front, out));
+    EXPECT_TRUE("Liang-Barsky clipped endpoints have positive w", out[0].w > 0.0f && out[1].w > 0.0f);
+    EXPECT_FLOAT("Liang-Barsky clipped start lies on near plane (z/w == -1)", out[0].z / out[0].w, -1.0f);
+
+    // 5. enableLineClipping toggle in DrawClipLine
+    RenderSettings settings;
+    Renderer renderer = MakeTestRenderer(&settings, 200, 200);
+    Vec4 bg = (Vec4){0.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 green = (Vec4){0.0f, 1.0f, 0.0f, 1.0f};
+
+    for (int i = 0; i < 200 * 200; ++i) {
+        renderer.pixels[i] = bg;
+    }
+    settings.enableLineClipping = false;
+    DrawClipLine(&renderer, (Vec4){0.0f, 0.0f, 0.0f, 1.0f}, (Vec4){0.0f, 0.0f, 2.0f, 1.0f}, green);
+    EXPECT_INT("enableLineClipping=false rejects partially outside edge", CountPixelsWithColor(&renderer, green), 0);
+
+    settings.enableLineClipping = true;
+    DrawClipLine(&renderer, (Vec4){0.0f, 0.0f, 0.0f, 1.0f}, (Vec4){0.0f, 0.0f, 2.0f, 1.0f}, green);
+    EXPECT_TRUE("enableLineClipping=true clips and draws partially outside edge",
+                CountPixelsWithColor(&renderer, green) > 0);
+
+    free(renderer.pixels);
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR);
     PrintSuiteHeader("Running Renderer, Color & Frustum Culling Unit Tests");
@@ -316,6 +388,8 @@ int main(void) {
     TestPerspectiveDepthForeshortening();
     TestFrustumZCulling();
     TestBoundingBox();
+    TestClipToNDCAndDrawNDCLine();
+    TestLiangBarskyClipper();
 
     return TestSummary();
 }
