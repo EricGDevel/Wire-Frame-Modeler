@@ -74,6 +74,17 @@ typedef struct Model {
 Model LoadModelFromStr(const char *str);
 Model LoadModelFromObjFile(const char *filename);
 Mat4 CalcModelTransform(Model *m);
+Vec3 CalcFaceNormal(Vec3 a, Vec3 b, Vec3 c);
+Vec3 CalcFaceCenter(Vec3 a, Vec3 b, Vec3 c);
+bool GetFaceVertices(const Model *m, const TriangleFace *f, Vec3 *a, Vec3 *b, Vec3 *c);
+void TransformFaceToWorld(const Model *m, Vec3 a, Vec3 b, Vec3 c, Vec3 *wA, Vec3 *wB, Vec3 *wC);
+bool GetFaceWorldVertices(const Model *m, const TriangleFace *f, Vec3 *wA, Vec3 *wB, Vec3 *wC);
+
+bool GetFaceNormals(const Model *m, const TriangleFace *f, Vec3 *nA, Vec3 *nB, Vec3 *nC);
+void TransformFaceNormalsToWorld(const Model *m, Vec3 nA, Vec3 nB, Vec3 nC, Vec3 *wNA, Vec3 *wNB, Vec3 *wNC);
+bool GetFaceWorldNormals(const Model *m, const TriangleFace *f, Vec3 *wNA, Vec3 *wNB, Vec3 *wNC);
+
+bool GetFaceTextures(const Model *m, const TriangleFace *f, Vec2 *tA, Vec2 *tB, Vec2 *tC);
 void FreeModel(Model *model);
 
 #endif // MODEL_HEADER

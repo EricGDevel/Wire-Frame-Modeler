@@ -266,6 +266,163 @@ static void TestScientificNotationVertices(void) {
     FreeModel(&m);
 }
 
+static void TestQuadFaceTriangulation(void) {
+    const char *obj =
+        "v 0 0 0\n"
+        "v 1 0 0\n"
+        "v 1 1 0\n"
+        "v 0 1 0\n"
+        "f 1/1/1 2/2/2 3/3/3 4/4/4\n";
+
+    Model m = LoadModelFromStr(obj);
+    EXPECT_INT("Quad face: triangulated into 2 faces", m.faceCount, 2);
+    if (m.faceCount == 2) {
+        EXPECT_FACE_ELEM("Quad tri 0.a", m.faces[0].a, ((FaceElement){1, 1, 1}));
+        EXPECT_FACE_ELEM("Quad tri 0.b", m.faces[0].b, ((FaceElement){2, 2, 2}));
+        EXPECT_FACE_ELEM("Quad tri 0.c", m.faces[0].c, ((FaceElement){3, 3, 3}));
+        EXPECT_FACE_ELEM("Quad tri 1.a", m.faces[1].a, ((FaceElement){1, 1, 1}));
+        EXPECT_FACE_ELEM("Quad tri 1.b", m.faces[1].b, ((FaceElement){3, 3, 3}));
+        EXPECT_FACE_ELEM("Quad tri 1.c", m.faces[1].c, ((FaceElement){4, 4, 4}));
+    }
+    FreeModel(&m);
+
+    Model teapot = LoadModelFromObjFile("models/utah_teapot.obj");
+    EXPECT_INT("Utah teapot: optimized triangulated mesh loads 3918 triangles", teapot.faceCount, 3918);
+    FreeModel(&teapot);
+}
+
+static void TestCalcFaceNormal(void) {
+    // 1. CCW triangle in XY plane -> +Z
+    Vec3 nXY = CalcFaceNormal((Vec3){0, 0, 0}, (Vec3){1, 0, 0}, (Vec3){0, 1, 0});
+    EXPECT_VEC3("CalcFaceNormal: XY plane CCW -> (0,0,1)", nXY, ((Vec3){0, 0, 1}));
+
+    // 2. Reversed winding (CW) in XY plane -> -Z
+    Vec3 nXYRev = CalcFaceNormal((Vec3){0, 0, 0}, (Vec3){0, 1, 0}, (Vec3){1, 0, 0});
+    EXPECT_VEC3("CalcFaceNormal: XY plane CW -> (0,0,-1)", nXYRev, ((Vec3){0, 0, -1}));
+
+    // 3. Translated and scaled triangle -> still unit length (0,0,1)
+    Vec3 nScaled = CalcFaceNormal((Vec3){2, 3, 1}, (Vec3){6, 3, 1}, (Vec3){2, 7, 1});
+    EXPECT_VEC3("CalcFaceNormal: translated/scaled triangle normalized -> (0,0,1)", nScaled, ((Vec3){0, 0, 1}));
+
+    // 4. XZ plane triangle -> +Y
+    Vec3 nXZ = CalcFaceNormal((Vec3){0, 0, 0}, (Vec3){0, 0, 1}, (Vec3){1, 0, 0});
+    EXPECT_VEC3("CalcFaceNormal: XZ plane -> (0,1,0)", nXZ, ((Vec3){0, 1, 0}));
+
+    // 5. Tilted 3D triangle -> (1,1,1) / sqrt(3)
+    float invSqrt3 = 1.0f / sqrtf(3.0f);
+    Vec3 nDiag = CalcFaceNormal((Vec3){1, 0, 0}, (Vec3){0, 1, 0}, (Vec3){0, 0, 1});
+    EXPECT_VEC3("CalcFaceNormal: tilted 3D triangle -> (1,1,1)/sqrt(3)", nDiag,
+                ((Vec3){invSqrt3, invSqrt3, invSqrt3}));
+}
+
+static void TestCalcFaceCenter(void) {
+    Vec3 c1 = CalcFaceCenter((Vec3){0, 0, 0}, (Vec3){3, 0, 0}, (Vec3){0, 3, 0});
+    EXPECT_VEC3("CalcFaceCenter: (0,0,0)-(3,0,0)-(0,3,0) -> (1,1,0)", c1, ((Vec3){1, 1, 0}));
+
+    Vec3 c2 = CalcFaceCenter((Vec3){-3, 6, 0}, (Vec3){0, -3, 9}, (Vec3){6, 0, -3});
+    EXPECT_VEC3("CalcFaceCenter: 3D mixed signs -> (1,1,2)", c2, ((Vec3){1, 1, 2}));
+
+    Vec3 c3 = CalcFaceCenter((Vec3){-1, -1, 0}, (Vec3){1, -1, 0}, (Vec3){0, 2, 0});
+    EXPECT_VEC3("CalcFaceCenter: symmetric around origin -> (0,0,0)", c3, ((Vec3){0, 0, 0}));
+}
+
+static void TestFaceLookupAndWorldTransformHelpers(void) {
+    const char *obj =
+        "v 1 0 0\n"
+        "v 0 1 0\n"
+        "v 0 0 1\n"
+        "vt 0.1 0.2\n"
+        "vt 0.3 0.4\n"
+        "vt 0.5 0.6\n"
+        "vn 1 0 0\n"
+        "vn 0 1 0\n"
+        "vn 0 0 1\n"
+        "f 1/1/1 2/2/2 3/3/3\n"
+        "f 1 2 3\n";
+
+    Model m = LoadModelFromStr(obj);
+    m.position = (Vec3){10.0f, 20.0f, 30.0f};
+    m.rotation = (Vec3){0.0f, PI * 0.5f, 0.0f}; // +90 deg around Y: (1,0,0)->(0,0,-1), (0,1,0)->(0,1,0), (0,0,1)->(1,0,0)
+    m.scale = (Vec3){1.0f, 1.0f, 1.0f};
+    m.modelTransform = CalcModelTransform(&m);
+
+    // 1. GetFaceVertices & GetFaceWorldVertices
+    Vec3 a, b, c;
+    EXPECT_TRUE("GetFaceVertices: valid face returns true", GetFaceVertices(&m, &m.faces[0], &a, &b, &c));
+    EXPECT_VEC3("GetFaceVertices: a", a, ((Vec3){1, 0, 0}));
+    EXPECT_VEC3("GetFaceVertices: b", b, ((Vec3){0, 1, 0}));
+    EXPECT_VEC3("GetFaceVertices: c", c, ((Vec3){0, 0, 1}));
+
+    TriangleFace badFace = {.a = {0, 0, 0}, .b = {1, 0, 0}, .c = {2, 0, 0}};
+    EXPECT_TRUE("GetFaceVertices: zero index returns false", !GetFaceVertices(&m, &badFace, &a, &b, &c));
+
+    Vec3 wA, wB, wC;
+    EXPECT_TRUE("GetFaceWorldVertices: valid face returns true", GetFaceWorldVertices(&m, &m.faces[0], &wA, &wB, &wC));
+    EXPECT_VEC3("GetFaceWorldVertices: rotated + translated a", wA, ((Vec3){10.0f, 20.0f, 29.0f}));
+    EXPECT_VEC3("GetFaceWorldVertices: rotated + translated b", wB, ((Vec3){10.0f, 21.0f, 30.0f}));
+    EXPECT_VEC3("GetFaceWorldVertices: rotated + translated c", wC, ((Vec3){11.0f, 20.0f, 30.0f}));
+
+    // 2. GetFaceNormals & GetFaceWorldNormals (translation ignored, rotation applied to all 3 distinct normals)
+    Vec3 nA, nB, nC;
+    EXPECT_TRUE("GetFaceNormals: valid face returns true", GetFaceNormals(&m, &m.faces[0], &nA, &nB, &nC));
+    EXPECT_VEC3("GetFaceNormals: nA", nA, ((Vec3){1, 0, 0}));
+    EXPECT_VEC3("GetFaceNormals: nB", nB, ((Vec3){0, 1, 0}));
+    EXPECT_VEC3("GetFaceNormals: nC", nC, ((Vec3){0, 0, 1}));
+    EXPECT_TRUE("GetFaceNormals: face without vn returns false", !GetFaceNormals(&m, &m.faces[1], &nA, &nB, &nC));
+
+    Vec3 wNA, wNB, wNC;
+    EXPECT_TRUE("GetFaceWorldNormals: valid face returns true", GetFaceWorldNormals(&m, &m.faces[0], &wNA, &wNB, &wNC));
+    EXPECT_VEC3("GetFaceWorldNormals: rotated nA (1,0,0) -> (0,0,-1)", wNA, ((Vec3){0.0f, 0.0f, -1.0f}));
+    EXPECT_VEC3("GetFaceWorldNormals: rotated nB (0,1,0) -> (0,1,0)", wNB, ((Vec3){0.0f, 1.0f, 0.0f}));
+    EXPECT_VEC3("GetFaceWorldNormals: rotated nC (0,0,1) -> (1,0,0)", wNC, ((Vec3){1.0f, 0.0f, 0.0f}));
+
+    // 3. Non-uniform scale on TransformFaceNormalsToWorld
+    m.rotation = (Vec3){0.0f, 0.0f, 0.0f};
+    m.scale = (Vec3){2.0f, 1.0f, 1.0f};
+    Vec3 diag = V3Normalize((Vec3){1.0f, 1.0f, 0.0f});
+    TransformFaceNormalsToWorld(&m, diag, (Vec3){0.0f, 1.0f, 0.0f}, (Vec3){0.0f, 0.0f, 1.0f}, &wNA, &wNB, &wNC);
+    Vec3 expectedScaled = V3Normalize((Vec3){0.5f, 1.0f, 0.0f});
+    EXPECT_VEC3("TransformFaceNormalsToWorld: non-uniform scale (2,1,1) tilts diag toward +Y", wNA, expectedScaled);
+    EXPECT_VEC3("TransformFaceNormalsToWorld: nB stays (0,1,0)", wNB, ((Vec3){0.0f, 1.0f, 0.0f}));
+    EXPECT_VEC3("TransformFaceNormalsToWorld: nC stays (0,0,1)", wNC, ((Vec3){0.0f, 0.0f, 1.0f}));
+
+    // 4. GetFaceTextures
+    Vec2 tA, tB, tC;
+    EXPECT_TRUE("GetFaceTextures: valid face returns true", GetFaceTextures(&m, &m.faces[0], &tA, &tB, &tC));
+    EXPECT_VEC2("GetFaceTextures: tA", tA, ((Vec2){0.1f, 0.2f}));
+    EXPECT_VEC2("GetFaceTextures: tB", tB, ((Vec2){0.3f, 0.4f}));
+    EXPECT_VEC2("GetFaceTextures: tC", tC, ((Vec2){0.5f, 0.6f}));
+    EXPECT_TRUE("GetFaceTextures: face without vt returns false", !GetFaceTextures(&m, &m.faces[1], &tA, &tB, &tC));
+
+    FreeModel(&m);
+}
+
+static void TestModelScaleTransform(void) {
+    Model m = {};
+    m.position = (Vec3){0.0f, 0.0f, 0.0f};
+    m.rotation = (Vec3){0.0f, 0.0f, 0.0f};
+
+    // 1. Uniform scale (2, 2, 2)
+    m.scale = (Vec3){2.0f, 2.0f, 2.0f};
+    m.modelTransform = CalcModelTransform(&m);
+    EXPECT_VEC3("Model scale: uniform (2,2,2) on (1,2,3)", M4MulV3(m.modelTransform, (Vec3){1, 2, 3}),
+                ((Vec3){2, 4, 6}));
+
+    // 2. Non-uniform scale (2, 3, 4)
+    m.scale = (Vec3){2.0f, 3.0f, 4.0f};
+    m.modelTransform = CalcModelTransform(&m);
+    EXPECT_VEC3("Model scale: non-uniform (2,3,4) on (1,1,1)", M4MulV3(m.modelTransform, (Vec3){1, 1, 1}),
+                ((Vec3){2, 3, 4}));
+
+    // 3. Combined T * R * S: scale (2,1,1), rotate +90 deg Y, translate (5,0,0) on (1,0,0) -> (5, 0, -2)
+    m.scale = (Vec3){2.0f, 1.0f, 1.0f};
+    m.rotation = (Vec3){0.0f, PI * 0.5f, 0.0f};
+    m.position = (Vec3){5.0f, 0.0f, 0.0f};
+    m.modelTransform = CalcModelTransform(&m);
+    EXPECT_VEC3("Model scale: T*R*S order on (1,0,0) -> (5,0,-2)", M4MulV3(m.modelTransform, (Vec3){1, 0, 0}),
+                ((Vec3){5.0f, 0.0f, -2.0f}));
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR); // Silence expected OBJ loader warnings during edge-case tests
     PrintSuiteHeader("Running Model & OBJ Loader Unit Tests");
@@ -280,6 +437,11 @@ int main(void) {
     TestObjEdgeCasesFormattingAndComments();
     TestFacesVertexOnlySpec();
     TestScientificNotationVertices();
+    TestQuadFaceTriangulation();
+    TestCalcFaceNormal();
+    TestCalcFaceCenter();
+    TestFaceLookupAndWorldTransformHelpers();
+    TestModelScaleTransform();
 
     return TestSummary();
 }
