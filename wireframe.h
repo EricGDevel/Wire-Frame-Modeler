@@ -9,6 +9,7 @@ void Draw3DLine(Renderer *renderer, Mat4 projMat, Vec3 p1, Vec3 p2, Vec4 color);
 void DrawCentredLine(Renderer *renderer, Mat4 projMat, Vec3 centre, Vec3 direction, float len, Vec4 color);
 
 void DrawCameraPositions(Scene *scene, Renderer *renderer);
+void DrawBoundingBox(Renderer *renderer, Mat4 viewProj, Model *m);
 void DrawModelWireframes(Scene *scene, Renderer *renderer);
 
 #endif // WIREFRAME_HEADER

@@ -1244,12 +1244,14 @@ void CreateInterface(RenderSettings *settings, Scene *scene) {
         { // Scene overlays row
             float left = uiLeft + margin;
             GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Cameras", &settings->showCameras);
-            left += 82;
+            left += 78;
             GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Axes", &settings->showWorldAxes);
-            left += 62;
+            left += 56;
             GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Stats", &settings->showStats);
-            left += 66;
+            left += 58;
             GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "Wireframe", &settings->showWireframe);
+            left += 86;
+            GuiCheckBox((Rectangle){left, uiTop + 1, 14, 14}, "All BBox", &settings->showBoundingBox);
             uiTop += rowHeight;
         }
         { // Active model overlays row

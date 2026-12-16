@@ -4,12 +4,12 @@
 #include "stb_ds.h" // For dynamic arrays
 
 #define CAMPLUS_FORWARD_LEN 0.6f
-#define CAMPLUS_UP_LEN      0.3f
-#define CAMPLUS_RIGHT_LEN   0.3f
+#define CAMPLUS_UP_LEN 0.3f
+#define CAMPLUS_RIGHT_LEN 0.3f
 
 // Muted pastel Blender-style axis colors (X=Right red, Y=Up green, Z=Forward blue)
-static const Vec4 CAM_AXIS_RIGHT_COLOR   = {0.84f, 0.56f, 0.58f, 1.0f}; // Dusty rose
-static const Vec4 CAM_AXIS_UP_COLOR      = {0.58f, 0.78f, 0.64f, 1.0f}; // Soft sage
+static const Vec4 CAM_AXIS_RIGHT_COLOR = {0.84f, 0.56f, 0.58f, 1.0f}; // Dusty rose
+static const Vec4 CAM_AXIS_UP_COLOR = {0.58f, 0.78f, 0.64f, 1.0f}; // Soft sage
 static const Vec4 CAM_AXIS_FORWARD_COLOR = {0.56f, 0.70f, 0.86f, 1.0f}; // Powder periwinkle
 
 /**
@@ -98,25 +98,56 @@ void DrawCameraPositions(Scene *scene, Renderer *renderer) {
         Vec3 forward = V3Normalize(V3Sub(cam->target, pos));
         Vec3 right = V3Cross(forward, up);
 
-        Draw3DLine(renderer, worldToClip, pos, V3Add(pos, V3MulS(forward, CAMPLUS_FORWARD_LEN)), CAM_AXIS_FORWARD_COLOR);
+        Draw3DLine(renderer, worldToClip, pos, V3Add(pos, V3MulS(forward, CAMPLUS_FORWARD_LEN)),
+                   CAM_AXIS_FORWARD_COLOR);
         Draw3DLine(renderer, worldToClip, pos, V3Add(pos, V3MulS(up, CAMPLUS_UP_LEN)), CAM_AXIS_UP_COLOR);
         Draw3DLine(renderer, worldToClip, pos, V3Add(pos, V3MulS(right, CAMPLUS_RIGHT_LEN)), CAM_AXIS_RIGHT_COLOR);
     }
 }
 
+void DrawBoundingBox(Renderer *renderer, Mat4 viewProj, Model *m) {
+    // Get all 12 cube edges using a 3-bit vertex bitmask (1 bit per coordinate: 0 = min, 1 = max).
+    // Only emit an edge along an axis when its bit is 0 (0 -> 1) so each edge is drawn once.
+    for (unsigned int i = 0; i < (1u << 3); i++) {
+        Vec3 startVertex = m->minBound;
+        for (int bit = 0; bit < 3; bit++) {
+            if (i & (1u << bit)) {
+                startVertex.values[bit] = m->maxBound.values[bit];
+            }
+        }
+        for (int axis = 0; axis < 3; axis++) {
+            if (i & (1u << axis)) {
+                continue;
+            }
+            Vec3 endVertex = startVertex;
+            endVertex.values[axis] = m->maxBound.values[axis];
+            Draw3DLine(renderer, viewProj, startVertex, endVertex, renderer->settings->boundingBoxColor);
+        }
+    }
+}
+
+
 void DrawModelWireframes(Scene *scene, Renderer *renderer) {
     const RenderSettings *settings = renderer->settings;
-    if (!settings->showWireframe) {
-        return;
-    }
     int modelLength = arrlen(scene->models);
     for (int modelIndex = 0; modelIndex < modelLength; modelIndex++) {
         Model *m = &scene->models[modelIndex];
         if (m->hidden) {
             continue;
         }
+        bool drawBBox = settings->showBoundingBox || m->showBoundingBox;
+        if (!settings->showWireframe && !drawBBox) {
+            continue;
+        }
         Mat4 projMat = getModelTransform(renderer->viewProj, m);
-        Vec4 edgeColor = (modelIndex == scene->activeModelIndex) ? settings->activeModelColor : settings->wireframeColor;
+        if (drawBBox) {
+            DrawBoundingBox(renderer, projMat, m);
+        }
+        if (!settings->showWireframe) {
+            continue;
+        }
+        Vec4 edgeColor =
+            (modelIndex == scene->activeModelIndex) ? settings->activeModelColor : settings->wireframeColor;
         for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
             TriangleFace *f = &m->faces[faceIndex];
             int aIndex = f->a.v, bIndex = f->b.v, cIndex = f->c.v;
