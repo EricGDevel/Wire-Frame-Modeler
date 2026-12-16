@@ -232,14 +232,12 @@ Vec3 CalcFaceNormal(Vec3 a, Vec3 b, Vec3 c) {
     return V3Normalize(V3Cross(e1, e2));
 }
 
-Vec3 CalcFaceCenter(Vec3 a, Vec3 b, Vec3 c) {
-    return V3DivS(V3Add(V3Add(a, b), c), 3.0f);
-}
+Vec3 CalcFaceCenter(Vec3 a, Vec3 b, Vec3 c) { return V3DivS(V3Add(V3Add(a, b), c), 3.0f); }
 
 bool GetFaceVertices(const Model *m, const TriangleFace *f, Vec3 *a, Vec3 *b, Vec3 *c) {
     int aIndex = f->a.v, bIndex = f->b.v, cIndex = f->c.v;
-    if (aIndex == 0 || bIndex == 0 || cIndex == 0 ||
-        aIndex > m->vertexCount || bIndex > m->vertexCount || cIndex > m->vertexCount) {
+    if (aIndex == 0 || bIndex == 0 || cIndex == 0 || aIndex > m->vertexCount || bIndex > m->vertexCount ||
+        cIndex > m->vertexCount) {
         return false;
     }
     *a = m->vertices[aIndex - 1];
@@ -266,8 +264,8 @@ bool GetFaceWorldVertices(const Model *m, const TriangleFace *f, Vec3 *wA, Vec3 
 
 bool GetFaceNormals(const Model *m, const TriangleFace *f, Vec3 *nA, Vec3 *nB, Vec3 *nC) {
     int aIndex = f->a.vn, bIndex = f->b.vn, cIndex = f->c.vn;
-    if (aIndex == 0 || bIndex == 0 || cIndex == 0 ||
-        aIndex > m->normalCount || bIndex > m->normalCount || cIndex > m->normalCount) {
+    if (aIndex == 0 || bIndex == 0 || cIndex == 0 || aIndex > m->normalCount || bIndex > m->normalCount ||
+        cIndex > m->normalCount) {
         return false;
     }
     *nA = m->normals[aIndex - 1];
@@ -305,8 +303,8 @@ bool GetFaceWorldNormals(const Model *m, const TriangleFace *f, Vec3 *wNA, Vec3 
 
 bool GetFaceTextures(const Model *m, const TriangleFace *f, Vec2 *tA, Vec2 *tB, Vec2 *tC) {
     int aIndex = f->a.vt, bIndex = f->b.vt, cIndex = f->c.vt;
-    if (aIndex == 0 || bIndex == 0 || cIndex == 0 ||
-        aIndex > m->textureCount || bIndex > m->textureCount || cIndex > m->textureCount) {
+    if (aIndex == 0 || bIndex == 0 || cIndex == 0 || aIndex > m->textureCount || bIndex > m->textureCount ||
+        cIndex > m->textureCount) {
         return false;
     }
     *tA = m->textures[aIndex - 1];

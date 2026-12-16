@@ -10,10 +10,8 @@ static bool IsClippedPointInNDCBounds(Vec4 v) {
     }
     Vec3 ndc = ClipToNDC(v);
     float tol = 1.0f + TEST_TOLERANCE;
-    return isfinite(ndc.x) && isfinite(ndc.y) && isfinite(ndc.z) &&
-           ndc.x >= -tol && ndc.x <= tol &&
-           ndc.y >= -tol && ndc.y <= tol &&
-           ndc.z >= -tol && ndc.z <= tol;
+    return isfinite(ndc.x) && isfinite(ndc.y) && isfinite(ndc.z) && ndc.x >= -tol && ndc.x <= tol && ndc.y >= -tol &&
+        ndc.y <= tol && ndc.z >= -tol && ndc.z <= tol;
 }
 
 static void TestInsideAndBoundaryCases(void) {
@@ -38,12 +36,12 @@ static void TestInsideAndBoundaryCases(void) {
         Vec4 a;
         Vec4 b;
     } boundaryCases[] = {
-        {"On left plane (x = -w)",   {-2.0f, -1.0f,  0.5f, 2.0f}, {-2.0f,  1.0f, -0.5f, 2.0f}},
-        {"On right plane (x = +w)",  { 2.0f, -1.0f,  0.5f, 2.0f}, { 2.0f,  1.0f, -0.5f, 2.0f}},
-        {"On bottom plane (y = -w)", {-1.0f, -2.0f,  0.5f, 2.0f}, { 1.0f, -2.0f, -0.5f, 2.0f}},
-        {"On top plane (y = +w)",    {-1.0f,  2.0f,  0.5f, 2.0f}, { 1.0f,  2.0f, -0.5f, 2.0f}},
-        {"On near plane (z = -w)",   {-1.0f,  0.5f, -2.0f, 2.0f}, { 1.0f, -0.5f, -2.0f, 2.0f}},
-        {"On far plane (z = +w)",    {-1.0f,  0.5f,  2.0f, 2.0f}, { 1.0f, -0.5f,  2.0f, 2.0f}},
+        {"On left plane (x = -w)", {-2.0f, -1.0f, 0.5f, 2.0f}, {-2.0f, 1.0f, -0.5f, 2.0f}},
+        {"On right plane (x = +w)", {2.0f, -1.0f, 0.5f, 2.0f}, {2.0f, 1.0f, -0.5f, 2.0f}},
+        {"On bottom plane (y = -w)", {-1.0f, -2.0f, 0.5f, 2.0f}, {1.0f, -2.0f, -0.5f, 2.0f}},
+        {"On top plane (y = +w)", {-1.0f, 2.0f, 0.5f, 2.0f}, {1.0f, 2.0f, -0.5f, 2.0f}},
+        {"On near plane (z = -w)", {-1.0f, 0.5f, -2.0f, 2.0f}, {1.0f, -0.5f, -2.0f, 2.0f}},
+        {"On far plane (z = +w)", {-1.0f, 0.5f, 2.0f, 2.0f}, {1.0f, -0.5f, 2.0f, 2.0f}},
     };
     for (size_t i = 0; i < sizeof(boundaryCases) / sizeof(boundaryCases[0]); ++i) {
         EXPECT_TRUE(boundaryCases[i].name, liangBarskyClipper(boundaryCases[i].a, boundaryCases[i].b, out));
@@ -66,12 +64,12 @@ static void TestAllSixFrustumPlanesIndividually(void) {
         Vec4 outPt;
         Vec4 expectedClipped;
     } planeCases[] = {
-        {"Left plane (x = -w)",   {0.0f, 0.0f, 0.0f, 2.0f}, {-4.0f,  0.0f,  0.0f, 2.0f}, {-2.0f,  0.0f,  0.0f, 2.0f}},
-        {"Right plane (x = +w)",  {0.0f, 0.0f, 0.0f, 2.0f}, { 4.0f,  0.0f,  0.0f, 2.0f}, { 2.0f,  0.0f,  0.0f, 2.0f}},
-        {"Bottom plane (y = -w)", {0.0f, 0.0f, 0.0f, 2.0f}, { 0.0f, -4.0f,  0.0f, 2.0f}, { 0.0f, -2.0f,  0.0f, 2.0f}},
-        {"Top plane (y = +w)",    {0.0f, 0.0f, 0.0f, 2.0f}, { 0.0f,  4.0f,  0.0f, 2.0f}, { 0.0f,  2.0f,  0.0f, 2.0f}},
-        {"Near plane (z = -w)",   {0.0f, 0.0f, 0.0f, 2.0f}, { 0.0f,  0.0f, -4.0f, 2.0f}, { 0.0f,  0.0f, -2.0f, 2.0f}},
-        {"Far plane (z = +w)",    {0.0f, 0.0f, 0.0f, 2.0f}, { 0.0f,  0.0f,  4.0f, 2.0f}, { 0.0f,  0.0f,  2.0f, 2.0f}},
+        {"Left plane (x = -w)", {0.0f, 0.0f, 0.0f, 2.0f}, {-4.0f, 0.0f, 0.0f, 2.0f}, {-2.0f, 0.0f, 0.0f, 2.0f}},
+        {"Right plane (x = +w)", {0.0f, 0.0f, 0.0f, 2.0f}, {4.0f, 0.0f, 0.0f, 2.0f}, {2.0f, 0.0f, 0.0f, 2.0f}},
+        {"Bottom plane (y = -w)", {0.0f, 0.0f, 0.0f, 2.0f}, {0.0f, -4.0f, 0.0f, 2.0f}, {0.0f, -2.0f, 0.0f, 2.0f}},
+        {"Top plane (y = +w)", {0.0f, 0.0f, 0.0f, 2.0f}, {0.0f, 4.0f, 0.0f, 2.0f}, {0.0f, 2.0f, 0.0f, 2.0f}},
+        {"Near plane (z = -w)", {0.0f, 0.0f, 0.0f, 2.0f}, {0.0f, 0.0f, -4.0f, 2.0f}, {0.0f, 0.0f, -2.0f, 2.0f}},
+        {"Far plane (z = +w)", {0.0f, 0.0f, 0.0f, 2.0f}, {0.0f, 0.0f, 4.0f, 2.0f}, {0.0f, 0.0f, 2.0f, 2.0f}},
     };
 
     Vec4 out[2];
@@ -190,13 +188,13 @@ static void TestSymmetryAndReversibility(void) {
         Vec4 a;
         Vec4 b;
     } cases[] = {
-        {"Inside",            { 0.2f, -0.3f,  0.4f,  1.5f}, {-0.4f,  0.5f, -0.2f, 2.0f}},
-        {"Clipped right",     { 0.0f,  0.5f,  0.0f,  2.0f}, { 5.0f,  0.5f,  0.0f, 2.0f}},
-        {"Diagonal clip",     {-2.0f, -0.5f,  0.0f,  1.0f}, { 0.0f,  1.5f,  0.0f, 1.0f}},
-        {"Varying w clip",    { 0.0f,  0.0f,  0.0f,  1.0f}, { 6.0f,  0.0f,  0.0f, 4.0f}},
-        {"Straddling w < 0",  {-0.5f,  0.2f, -2.0f, -1.0f}, { 0.5f, -0.1f,  0.0f, 2.0f}},
-        {"Outside miss",      {-2.0f,  0.0f,  0.0f,  1.0f}, { 0.0f,  2.5f,  0.0f, 1.0f}},
-        {"Both behind cam",   {-0.2f,  0.2f,  0.0f, -1.0f}, { 0.2f, -0.2f,  0.0f, -1.0f}},
+        {"Inside", {0.2f, -0.3f, 0.4f, 1.5f}, {-0.4f, 0.5f, -0.2f, 2.0f}},
+        {"Clipped right", {0.0f, 0.5f, 0.0f, 2.0f}, {5.0f, 0.5f, 0.0f, 2.0f}},
+        {"Diagonal clip", {-2.0f, -0.5f, 0.0f, 1.0f}, {0.0f, 1.5f, 0.0f, 1.0f}},
+        {"Varying w clip", {0.0f, 0.0f, 0.0f, 1.0f}, {6.0f, 0.0f, 0.0f, 4.0f}},
+        {"Straddling w < 0", {-0.5f, 0.2f, -2.0f, -1.0f}, {0.5f, -0.1f, 0.0f, 2.0f}},
+        {"Outside miss", {-2.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 2.5f, 0.0f, 1.0f}},
+        {"Both behind cam", {-0.2f, 0.2f, 0.0f, -1.0f}, {0.2f, -0.2f, 0.0f, -1.0f}},
     };
 
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
@@ -246,8 +244,7 @@ static void TestPerspectivePipelineEndToEnd(void) {
     // 4. Completely behind camera
     Vec4 pBehindA = M4MulV4(viewProj, V3toV4((Vec3){0.0f, 0.0f, 4.0f}));
     Vec4 pBehindB = M4MulV4(viewProj, V3toV4((Vec3){0.0f, 0.0f, 8.0f}));
-    EXPECT_TRUE("Perspective segment completely behind camera rejected",
-                !liangBarskyClipper(pBehindA, pBehindB, out));
+    EXPECT_TRUE("Perspective segment completely behind camera rejected", !liangBarskyClipper(pBehindA, pBehindB, out));
 }
 
 int main(void) {

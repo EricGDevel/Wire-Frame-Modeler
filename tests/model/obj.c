@@ -2,23 +2,23 @@
 #include "../../model.h"
 #include <raylib.h>
 
-static bool FaceElementEq(FaceElement a, FaceElement b) {
-    return a.v == b.v && a.vt == b.vt && a.vn == b.vn;
-}
+static bool FaceElementEq(FaceElement a, FaceElement b) { return a.v == b.v && a.vt == b.vt && a.vn == b.vn; }
 
-#define EXPECT_FACE_ELEM(name, actual, expected) do { \
-    g_tests_run++; \
-    FaceElement _a = (actual); \
-    FaceElement _e = (expected); \
-    if (!FaceElementEq(_a, _e)) { \
-        g_tests_failed++; \
-        printf(FAIL_TAG " %s (" ANSI_YELLOW "%s:%d" ANSI_RESET "): got " ANSI_RED "(v=%u, vt=%u, vn=%u)" ANSI_RESET \
-               ", expected " ANSI_GREEN "(v=%u, vt=%u, vn=%u)" ANSI_RESET "\n", \
-               name, __FILE__, __LINE__, _a.v, _a.vt, _a.vn, _e.v, _e.vt, _e.vn); \
-    } else { \
-        printf(PASS_TAG " %s\n", name); \
-    } \
-} while (0)
+#define EXPECT_FACE_ELEM(name, actual, expected)                                                                       \
+    do {                                                                                                               \
+        g_tests_run++;                                                                                                 \
+        FaceElement _a = (actual);                                                                                     \
+        FaceElement _e = (expected);                                                                                   \
+        if (!FaceElementEq(_a, _e)) {                                                                                  \
+            g_tests_failed++;                                                                                          \
+            printf(FAIL_TAG " %s (" ANSI_YELLOW "%s:%d" ANSI_RESET "): got " ANSI_RED                                  \
+                            "(v=%u, vt=%u, vn=%u)" ANSI_RESET ", expected " ANSI_GREEN                                 \
+                            "(v=%u, vt=%u, vn=%u)" ANSI_RESET "\n",                                                    \
+                   name, __FILE__, __LINE__, _a.v, _a.vt, _a.vn, _e.v, _e.vt, _e.vn);                                  \
+        } else {                                                                                                       \
+            printf(PASS_TAG " %s\n", name);                                                                            \
+        }                                                                                                              \
+    } while (0)
 
 static void TestTriangleFaceUnionLayout(void) {
     TriangleFace face = {
@@ -33,11 +33,10 @@ static void TestTriangleFaceUnionLayout(void) {
 }
 
 static void TestModelDefaultFieldsAndBounds(void) {
-    const char *obj =
-        "# Vertex & bounds test\n"
-        "v 1.0 2.0 3.0\n"
-        "v -4.5 0.0 0.25\n"
-        "v -0.75 10 -2\n";
+    const char *obj = "# Vertex & bounds test\n"
+                      "v 1.0 2.0 3.0\n"
+                      "v -4.5 0.0 0.25\n"
+                      "v -0.75 10 -2\n";
 
     Model m = LoadModelFromStr(obj);
 
@@ -66,11 +65,10 @@ static void TestModelDefaultFieldsAndBounds(void) {
 }
 
 static void TestParseVertices(void) {
-    const char *obj =
-        "# Vertex parsing test\n"
-        "v 1.0 2.0 3.0\n"
-        "v -4.5 0.0 0.25\n"
-        "v -0.75 10 -2\n";
+    const char *obj = "# Vertex parsing test\n"
+                      "v 1.0 2.0 3.0\n"
+                      "v -4.5 0.0 0.25\n"
+                      "v -0.75 10 -2\n";
 
     Model m = LoadModelFromStr(obj);
 
@@ -89,11 +87,10 @@ static void TestParseVertices(void) {
 }
 
 static void TestParseNormalsAndTextures(void) {
-    const char *obj =
-        "vn 0.0 1.0 0.0\n"
-        "vn -0.57735 0.57735 -0.57735\n"
-        "vt 0.25 0.75\n"
-        "vt 1.0 0.0\n";
+    const char *obj = "vn 0.0 1.0 0.0\n"
+                      "vn -0.57735 0.57735 -0.57735\n"
+                      "vt 0.25 0.75\n"
+                      "vt 1.0 0.0\n";
 
     Model m = LoadModelFromStr(obj);
 
@@ -116,14 +113,13 @@ static void TestParseNormalsAndTextures(void) {
 
 static void TestFacesFullSpec(void) {
     // Spec: 'f v1/vt1/vn1 v2/vt2/vn2 v3/vt3/vn3'
-    const char *obj =
-        "v 0 0 0\n"
-        "v 1 0 0\n"
-        "v 0 1 0\n"
-        "vt 0 0\n"
-        "vt 1 1\n"
-        "vn 0 0 1\n"
-        "f 10/20/30 40/50/60 70/80/90\n";
+    const char *obj = "v 0 0 0\n"
+                      "v 1 0 0\n"
+                      "v 0 1 0\n"
+                      "vt 0 0\n"
+                      "vt 1 1\n"
+                      "vn 0 0 1\n"
+                      "f 10/20/30 40/50/60 70/80/90\n";
 
     Model m = LoadModelFromStr(obj);
 
@@ -139,13 +135,12 @@ static void TestFacesFullSpec(void) {
 
 static void TestFacesVertexNormalNoTextureSpec(void) {
     // Spec: 'f v1//vn1 v2//vn2 v3//vn3' -> vt must be 0, vn populated
-    const char *obj =
-        "v 0 0 0\n"
-        "v 1 0 0\n"
-        "v 0 1 0\n"
-        "vn 0 0 1\n"
-        "vn 0 1 0\n"
-        "f 1//2 2//1 3//2\n";
+    const char *obj = "v 0 0 0\n"
+                      "v 1 0 0\n"
+                      "v 0 1 0\n"
+                      "vn 0 0 1\n"
+                      "vn 0 1 0\n"
+                      "f 1//2 2//1 3//2\n";
 
     Model m = LoadModelFromStr(obj);
 
@@ -161,14 +156,13 @@ static void TestFacesVertexNormalNoTextureSpec(void) {
 
 static void TestFacesVertexTextureSpec(void) {
     // Spec: 'f v1/vt1 v2/vt2 v3/vt3' -> vn must default to 0
-    const char *obj =
-        "v 0 0 0\n"
-        "v 1 0 0\n"
-        "v 0 1 0\n"
-        "vt 0 0\n"
-        "vt 1 0\n"
-        "vt 0 1\n"
-        "f 1/3 2/1 3/2\n";
+    const char *obj = "v 0 0 0\n"
+                      "v 1 0 0\n"
+                      "v 0 1 0\n"
+                      "vt 0 0\n"
+                      "vt 1 0\n"
+                      "vt 0 1\n"
+                      "f 1/3 2/1 3/2\n";
 
     Model m = LoadModelFromStr(obj);
 
@@ -184,18 +178,17 @@ static void TestFacesVertexTextureSpec(void) {
 
 static void TestObjEdgeCasesFormattingAndComments(void) {
     // Edge cases: leading tabs/spaces, CRLF (\r\n), comments, unknown directives, no trailing newline at EOF, file loading
-    const char *obj =
-        "# Header comment\r\n"
-        "\t  # Indented comment\r\n"
-        "\r\n"
-        "o TestObject\r\n"
-        "mtllib dummy.mtl\r\n"
-        "   v   1.5   -2.5   3.5  \r\n"
-        "\tv\t4.0\t5.0\t6.0\r\n"
-        "v 7.0 8.0 9.0\r\n"
-        "s off\r\n"
-        "usemtl Default\r\n"
-        "  f   1/2/3   2/3/1   3/1/2"; // Notice: no trailing '\n' at EOF
+    const char *obj = "# Header comment\r\n"
+                      "\t  # Indented comment\r\n"
+                      "\r\n"
+                      "o TestObject\r\n"
+                      "mtllib dummy.mtl\r\n"
+                      "   v   1.5   -2.5   3.5  \r\n"
+                      "\tv\t4.0\t5.0\t6.0\r\n"
+                      "v 7.0 8.0 9.0\r\n"
+                      "s off\r\n"
+                      "usemtl Default\r\n"
+                      "  f   1/2/3   2/3/1   3/1/2"; // Notice: no trailing '\n' at EOF
 
     const char *tmpPath = "/tmp/cg_unit_test_temp.obj";
     FILE *f = fopen(tmpPath, "wb");
@@ -227,13 +220,12 @@ static void TestObjEdgeCasesFormattingAndComments(void) {
 
 static void TestFacesVertexOnlySpec(void) {
     // Spec: 'f v1 v2 v3' -> vt and vn must default to 0
-    const char *obj =
-        "v 0 0 0\n"
-        "v 1 0 0\n"
-        "v 0 1 0\n"
-        "v 0 0 1\n"
-        "f 1 2 3\n"
-        "f 2 4 3\n";
+    const char *obj = "v 0 0 0\n"
+                      "v 1 0 0\n"
+                      "v 0 1 0\n"
+                      "v 0 0 1\n"
+                      "f 1 2 3\n"
+                      "f 2 4 3\n";
 
     Model m = LoadModelFromStr(obj);
 
@@ -252,27 +244,24 @@ static void TestFacesVertexOnlySpec(void) {
 }
 
 static void TestScientificNotationVertices(void) {
-    const char *obj =
-        "v 5.762756e-9 -0.1318365 3.146558\n"
-        "v -1.5E+2 2.5e-2 0.0\n"
-        "f 1 2 1\n";
+    const char *obj = "v 5.762756e-9 -0.1318365 3.146558\n"
+                      "v -1.5E+2 2.5e-2 0.0\n"
+                      "f 1 2 1\n";
 
     Model m = LoadModelFromStr(obj);
     EXPECT_INT("Scientific notation: vertexCount == 2", m.vertexCount, 2);
     EXPECT_VEC3("Scientific notation: v0 parsed accurately (e-9)", m.vertices[0],
                 ((Vec3){5.762756e-9f, -0.1318365f, 3.146558f}));
-    EXPECT_VEC3("Scientific notation: v1 parsed accurately (E+2, e-2)", m.vertices[1],
-                ((Vec3){-150.0f, 0.025f, 0.0f}));
+    EXPECT_VEC3("Scientific notation: v1 parsed accurately (E+2, e-2)", m.vertices[1], ((Vec3){-150.0f, 0.025f, 0.0f}));
     FreeModel(&m);
 }
 
 static void TestQuadFaceTriangulation(void) {
-    const char *obj =
-        "v 0 0 0\n"
-        "v 1 0 0\n"
-        "v 1 1 0\n"
-        "v 0 1 0\n"
-        "f 1/1/1 2/2/2 3/3/3 4/4/4\n";
+    const char *obj = "v 0 0 0\n"
+                      "v 1 0 0\n"
+                      "v 1 1 0\n"
+                      "v 0 1 0\n"
+                      "f 1/1/1 2/2/2 3/3/3 4/4/4\n";
 
     Model m = LoadModelFromStr(obj);
     EXPECT_INT("Quad face: triangulated into 2 faces", m.faceCount, 2);
@@ -311,8 +300,7 @@ static void TestCalcFaceNormal(void) {
     // 5. Tilted 3D triangle -> (1,1,1) / sqrt(3)
     float invSqrt3 = 1.0f / sqrtf(3.0f);
     Vec3 nDiag = CalcFaceNormal((Vec3){1, 0, 0}, (Vec3){0, 1, 0}, (Vec3){0, 0, 1});
-    EXPECT_VEC3("CalcFaceNormal: tilted 3D triangle -> (1,1,1)/sqrt(3)", nDiag,
-                ((Vec3){invSqrt3, invSqrt3, invSqrt3}));
+    EXPECT_VEC3("CalcFaceNormal: tilted 3D triangle -> (1,1,1)/sqrt(3)", nDiag, ((Vec3){invSqrt3, invSqrt3, invSqrt3}));
 }
 
 static void TestCalcFaceCenter(void) {
@@ -327,22 +315,22 @@ static void TestCalcFaceCenter(void) {
 }
 
 static void TestFaceLookupAndWorldTransformHelpers(void) {
-    const char *obj =
-        "v 1 0 0\n"
-        "v 0 1 0\n"
-        "v 0 0 1\n"
-        "vt 0.1 0.2\n"
-        "vt 0.3 0.4\n"
-        "vt 0.5 0.6\n"
-        "vn 1 0 0\n"
-        "vn 0 1 0\n"
-        "vn 0 0 1\n"
-        "f 1/1/1 2/2/2 3/3/3\n"
-        "f 1 2 3\n";
+    const char *obj = "v 1 0 0\n"
+                      "v 0 1 0\n"
+                      "v 0 0 1\n"
+                      "vt 0.1 0.2\n"
+                      "vt 0.3 0.4\n"
+                      "vt 0.5 0.6\n"
+                      "vn 1 0 0\n"
+                      "vn 0 1 0\n"
+                      "vn 0 0 1\n"
+                      "f 1/1/1 2/2/2 3/3/3\n"
+                      "f 1 2 3\n";
 
     Model m = LoadModelFromStr(obj);
     m.position = (Vec3){10.0f, 20.0f, 30.0f};
-    m.rotation = (Vec3){0.0f, PI * 0.5f, 0.0f}; // +90 deg around Y: (1,0,0)->(0,0,-1), (0,1,0)->(0,1,0), (0,0,1)->(1,0,0)
+    m.rotation =
+        (Vec3){0.0f, PI * 0.5f, 0.0f}; // +90 deg around Y: (1,0,0)->(0,0,-1), (0,1,0)->(0,1,0), (0,0,1)->(1,0,0)
     m.scale = (Vec3){1.0f, 1.0f, 1.0f};
     m.modelTransform = CalcModelTransform(&m);
 

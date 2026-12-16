@@ -44,14 +44,13 @@ static void ResetMaterialDiffuseOnly(Model *m, Vec3 diffuse) {
 
 // Curved surface facing the camera: left corner normal tilts left (-X,+Z), right corner tilts right (+X,+Z)
 static Model MakeCurvedNormalTriangle(void) {
-    const char *obj =
-        "v -0.6 -0.4 0.0\n"
-        "v  0.6 -0.4 0.0\n"
-        "v  0.0  0.6 0.0\n"
-        "vn -0.7071 0.0 0.7071\n"
-        "vn  0.7071 0.0 0.7071\n"
-        "vn  0.0    0.0 1.0\n"
-        "f 1//1 2//2 3//3\n";
+    const char *obj = "v -0.6 -0.4 0.0\n"
+                      "v  0.6 -0.4 0.0\n"
+                      "v  0.0  0.6 0.0\n"
+                      "vn -0.7071 0.0 0.7071\n"
+                      "vn  0.7071 0.0 0.7071\n"
+                      "vn  0.0    0.0 1.0\n"
+                      "f 1//1 2//2 3//3\n";
     Model m = LoadModelFromStr(obj);
     ResetMaterialDiffuseOnly(&m, (Vec3){1.0f, 1.0f, 1.0f});
     return m;
@@ -129,12 +128,11 @@ static void TestPhongCapturesInteriorSpecularHighlight(void) {
     pt.intensity = 1.0f;
     AddLight(&scene, pt);
 
-    const char *obj =
-        "v -0.8 -0.6 0.0\n"
-        "v  0.8 -0.6 0.0\n"
-        "v  0.0  0.8 0.0\n"
-        "vn 0.0 0.0 1.0\n"
-        "f 1//1 2//1 3//1\n";
+    const char *obj = "v -0.8 -0.6 0.0\n"
+                      "v  0.8 -0.6 0.0\n"
+                      "v  0.0  0.8 0.0\n"
+                      "vn 0.0 0.0 1.0\n"
+                      "f 1//1 2//1 3//1\n";
     Model m = LoadModelFromStr(obj);
     m.material.ambientColor = (Vec3){0.0f, 0.0f, 0.0f};
     m.material.emissiveColor = (Vec3){0.0f, 0.0f, 0.0f};
@@ -180,11 +178,10 @@ static void TestFallbackToFaceNormalWithoutVN(void) {
     AddLight(&scene, light);
 
     // No vn entries in OBJ -> must fall back to face normal
-    const char *obj =
-        "v -0.5 -0.5 0.0\n"
-        "v  0.5 -0.5 0.0\n"
-        "v  0.0  0.5 0.0\n"
-        "f 1 2 3\n";
+    const char *obj = "v -0.5 -0.5 0.0\n"
+                      "v  0.5 -0.5 0.0\n"
+                      "v  0.0  0.5 0.0\n"
+                      "f 1 2 3\n";
     Model m = LoadModelFromStr(obj);
     ResetMaterialDiffuseOnly(&m, (Vec3){0.2f, 0.6f, 0.8f});
     AddModel(&scene, m);
@@ -203,8 +200,7 @@ static void TestFallbackToFaceNormalWithoutVN(void) {
     RenderScene(&scene, &renderer, 0.0);
     Vec4 phongCol = renderer.pixels[centerIdx];
 
-    EXPECT_VEC4("No-vn fallback: Flat produces expected lit diffuse color", flatCol,
-                ((Vec4){0.2f, 0.6f, 0.8f, 1.0f}));
+    EXPECT_VEC4("No-vn fallback: Flat produces expected lit diffuse color", flatCol, ((Vec4){0.2f, 0.6f, 0.8f, 1.0f}));
     EXPECT_VEC4("No-vn fallback: Gouraud matches Flat using face normal", gouraudCol, flatCol);
     EXPECT_VEC4("No-vn fallback: Phong matches Flat using face normal", phongCol, flatCol);
 

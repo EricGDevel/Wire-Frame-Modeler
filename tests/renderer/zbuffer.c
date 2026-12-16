@@ -58,8 +58,9 @@ static void TestZBufferClearAndDepthWrite(void) {
 
     Scene scene = {};
     AddCamera(&scene, MakeDefaultCamera()); // Position (0,0,3), looking at (0,0,0)
-    AddModel(&scene, MakeSolidTriangle((Vec3){-0.5f, -0.5f, 0.0f}, (Vec3){0.5f, -0.5f, 0.0f}, (Vec3){0.0f, 0.5f, 0.0f},
-                                       (Vec3){1.0f, 0.0f, 0.0f}));
+    AddModel(&scene,
+             MakeSolidTriangle((Vec3){-0.5f, -0.5f, 0.0f}, (Vec3){0.5f, -0.5f, 0.0f}, (Vec3){0.0f, 0.5f, 0.0f},
+                               (Vec3){1.0f, 0.0f, 0.0f}));
 
     RenderScene(&scene, &renderer, 0.0);
 
@@ -100,10 +101,12 @@ static void TestZBufferOcclusionBothOrders(void) {
     {
         Scene scene = {};
         AddCamera(&scene, MakeDefaultCamera());
-        AddModel(&scene, MakeSolidTriangle((Vec3){-0.6f, -0.6f, 0.5f}, (Vec3){0.6f, -0.6f, 0.5f},
-                                           (Vec3){0.0f, 0.6f, 0.5f}, red.rgb));
-        AddModel(&scene, MakeSolidTriangle((Vec3){-1.2f, -1.2f, -1.5f}, (Vec3){1.2f, -1.2f, -1.5f},
-                                           (Vec3){0.0f, 1.2f, -1.5f}, blue.rgb));
+        AddModel(&scene,
+                 MakeSolidTriangle((Vec3){-0.6f, -0.6f, 0.5f}, (Vec3){0.6f, -0.6f, 0.5f}, (Vec3){0.0f, 0.6f, 0.5f},
+                                   red.rgb));
+        AddModel(&scene,
+                 MakeSolidTriangle((Vec3){-1.2f, -1.2f, -1.5f}, (Vec3){1.2f, -1.2f, -1.5f}, (Vec3){0.0f, 1.2f, -1.5f},
+                                   blue.rgb));
         RenderScene(&scene, &renderer, 0.0);
 
         EXPECT_VEC4("Occlusion (near first, far second): center pixel stays near red", renderer.pixels[centerIdx], red);
@@ -118,10 +121,12 @@ static void TestZBufferOcclusionBothOrders(void) {
     {
         Scene scene = {};
         AddCamera(&scene, MakeDefaultCamera());
-        AddModel(&scene, MakeSolidTriangle((Vec3){-1.2f, -1.2f, -1.5f}, (Vec3){1.2f, -1.2f, -1.5f},
-                                           (Vec3){0.0f, 1.2f, -1.5f}, blue.rgb));
-        AddModel(&scene, MakeSolidTriangle((Vec3){-0.6f, -0.6f, 0.5f}, (Vec3){0.6f, -0.6f, 0.5f},
-                                           (Vec3){0.0f, 0.6f, 0.5f}, red.rgb));
+        AddModel(&scene,
+                 MakeSolidTriangle((Vec3){-1.2f, -1.2f, -1.5f}, (Vec3){1.2f, -1.2f, -1.5f}, (Vec3){0.0f, 1.2f, -1.5f},
+                                   blue.rgb));
+        AddModel(&scene,
+                 MakeSolidTriangle((Vec3){-0.6f, -0.6f, 0.5f}, (Vec3){0.6f, -0.6f, 0.5f}, (Vec3){0.0f, 0.6f, 0.5f},
+                                   red.rgb));
         RenderScene(&scene, &renderer, 0.0);
 
         EXPECT_VEC4("Occlusion (far first, near second): center pixel becomes near red", renderer.pixels[centerIdx],
@@ -148,11 +153,13 @@ static void TestZBufferIntersectingTriangles(void) {
     AddCamera(&scene, MakeDefaultCamera());
 
     // Red triangle: closer on the left (z=+0.5 at x=-0.8), farther on the right (z=-0.5 at x=+0.8)
-    AddModel(&scene, MakeSolidTriangle((Vec3){-0.8f, -0.5f, 0.5f}, (Vec3){0.8f, -0.5f, -0.5f},
-                                       (Vec3){0.0f, 0.8f, 0.0f}, red.rgb));
+    AddModel(
+        &scene,
+        MakeSolidTriangle((Vec3){-0.8f, -0.5f, 0.5f}, (Vec3){0.8f, -0.5f, -0.5f}, (Vec3){0.0f, 0.8f, 0.0f}, red.rgb));
     // Blue triangle: farther on the left (z=-0.5 at x=-0.8), closer on the right (z=+0.5 at x=+0.8)
-    AddModel(&scene, MakeSolidTriangle((Vec3){-0.8f, -0.5f, -0.5f}, (Vec3){0.8f, -0.5f, 0.5f},
-                                       (Vec3){0.0f, 0.8f, 0.0f}, blue.rgb));
+    AddModel(
+        &scene,
+        MakeSolidTriangle((Vec3){-0.8f, -0.5f, -0.5f}, (Vec3){0.8f, -0.5f, 0.5f}, (Vec3){0.0f, 0.8f, 0.0f}, blue.rgb));
 
     RenderScene(&scene, &renderer, 0.0);
 
@@ -182,8 +189,9 @@ static void TestZBufferBackfaceCulling(void) {
     Scene scene = {};
     AddCamera(&scene, MakeDefaultCamera());
     // Clockwise (back-facing) triangle facing away from camera at +Z
-    AddModel(&scene, MakeSolidTriangle((Vec3){-0.5f, -0.5f, 0.0f}, (Vec3){0.0f, 0.5f, 0.0f},
-                                       (Vec3){0.5f, -0.5f, 0.0f}, green.rgb));
+    AddModel(
+        &scene,
+        MakeSolidTriangle((Vec3){-0.5f, -0.5f, 0.0f}, (Vec3){0.0f, 0.5f, 0.0f}, (Vec3){0.5f, -0.5f, 0.0f}, green.rgb));
 
     settings.backfaceCulling = false;
     RenderScene(&scene, &renderer, 0.0);
@@ -213,8 +221,9 @@ static void TestZBufferNearPlaneClippingAndOrtho(void) {
     {
         Scene scene = {};
         AddCamera(&scene, MakeDefaultCamera());
-        AddModel(&scene, MakeSolidTriangle((Vec3){-1.0f, -1.0f, 0.0f}, (Vec3){1.0f, -1.0f, 0.0f},
-                                           (Vec3){0.0f, 1.0f, 4.0f}, yellow.rgb));
+        AddModel(&scene,
+                 MakeSolidTriangle((Vec3){-1.0f, -1.0f, 0.0f}, (Vec3){1.0f, -1.0f, 0.0f}, (Vec3){0.0f, 1.0f, 4.0f},
+                                   yellow.rgb));
         RenderScene(&scene, &renderer, 0.0);
 
         int yellowCount = 0;
@@ -241,10 +250,12 @@ static void TestZBufferNearPlaneClippingAndOrtho(void) {
         orthoCam.top = 2.0f;
         AddCamera(&scene, orthoCam);
 
-        AddModel(&scene, MakeSolidTriangle((Vec3){-0.8f, -0.8f, -1.0f}, (Vec3){0.8f, -0.8f, -1.0f},
-                                           (Vec3){0.0f, 0.8f, -1.0f}, yellow.rgb));
-        AddModel(&scene, MakeSolidTriangle((Vec3){-0.8f, -0.8f, 1.0f}, (Vec3){0.8f, -0.8f, 1.0f},
-                                           (Vec3){0.0f, 0.8f, 1.0f}, cyan.rgb));
+        AddModel(&scene,
+                 MakeSolidTriangle((Vec3){-0.8f, -0.8f, -1.0f}, (Vec3){0.8f, -0.8f, -1.0f}, (Vec3){0.0f, 0.8f, -1.0f},
+                                   yellow.rgb));
+        AddModel(&scene,
+                 MakeSolidTriangle((Vec3){-0.8f, -0.8f, 1.0f}, (Vec3){0.8f, -0.8f, 1.0f}, (Vec3){0.0f, 0.8f, 1.0f},
+                                   cyan.rgb));
 
         RenderScene(&scene, &renderer, 0.0);
         EXPECT_VEC4("Orthographic Z-buffer: closer cyan triangle occludes farther yellow triangle",
@@ -268,10 +279,12 @@ static void TestZBufferVisualization(void) {
     Scene scene = {};
     AddCamera(&scene, MakeDefaultCamera());
     // Left triangle closer (z = +0.5), right triangle farther (z = -1.5)
-    AddModel(&scene, MakeSolidTriangle((Vec3){-0.9f, -0.4f, 0.5f}, (Vec3){-0.1f, -0.4f, 0.5f},
-                                       (Vec3){-0.5f, 0.4f, 0.5f}, (Vec3){1.0f, 0.0f, 0.0f}));
-    AddModel(&scene, MakeSolidTriangle((Vec3){0.1f, -0.4f, -1.5f}, (Vec3){0.9f, -0.4f, -1.5f},
-                                       (Vec3){0.5f, 0.4f, -1.5f}, (Vec3){0.0f, 0.0f, 1.0f}));
+    AddModel(&scene,
+             MakeSolidTriangle((Vec3){-0.9f, -0.4f, 0.5f}, (Vec3){-0.1f, -0.4f, 0.5f}, (Vec3){-0.5f, 0.4f, 0.5f},
+                               (Vec3){1.0f, 0.0f, 0.0f}));
+    AddModel(&scene,
+             MakeSolidTriangle((Vec3){0.1f, -0.4f, -1.5f}, (Vec3){0.9f, -0.4f, -1.5f}, (Vec3){0.5f, 0.4f, -1.5f},
+                               (Vec3){0.0f, 0.0f, 1.0f}));
 
     RenderScene(&scene, &renderer, 0.0);
 
@@ -280,7 +293,9 @@ static void TestZBufferVisualization(void) {
     float farBrightness = 1.0f;
     for (int x = 0; x < W / 2; ++x) {
         Vec4 p = renderer.pixels[(H / 2) * W + x];
-        if (p.r > nearBrightness) nearBrightness = p.r;
+        if (p.r > nearBrightness) {
+            nearBrightness = p.r;
+        }
     }
     bool foundFar = false;
     for (int x = W / 2; x < W; ++x) {
@@ -352,8 +367,7 @@ static void TestFogEffect(void) {
 
     // 4. Enabled: midpoint world depth (ndc 0.0 -> world depth 3.0) -> 50/50 blend
     renderer.zBuffer[0] = 0.0f;
-    EXPECT_VEC4("Fog: midpoint depth blends 50/50", fog(&renderer, 0, red),
-                ((Vec4){0.6f, 0.2f, 0.4f, 1.0f}));
+    EXPECT_VEC4("Fog: midpoint depth blends 50/50", fog(&renderer, 0, red), ((Vec4){0.6f, 0.2f, 0.4f, 1.0f}));
 
     // 5. End-to-end RenderScene (perspective camera at z=3, zNear=0.1, zFar=100):
     //    near tri at z=1 (dist=2.0 == fogNear), far tri at z=-1 (dist=4.0 == fogFar)
@@ -361,10 +375,12 @@ static void TestFogEffect(void) {
     AddCamera(&scene, perspCam);
 
     // Left triangle closer (z = 1.0, dist = 2.0), right triangle farther (z = -1.0, dist = 4.0)
-    AddModel(&scene, MakeSolidTriangle((Vec3){-1.0f, -0.4f, 1.0f}, (Vec3){-0.2f, -0.4f, 1.0f},
-                                       (Vec3){-0.6f, 0.4f, 1.0f}, (Vec3){1.0f, 0.0f, 0.0f}));
-    AddModel(&scene, MakeSolidTriangle((Vec3){0.4f, -0.8f, -1.0f}, (Vec3){2.0f, -0.8f, -1.0f},
-                                       (Vec3){1.2f, 0.8f, -1.0f}, (Vec3){1.0f, 0.0f, 0.0f}));
+    AddModel(&scene,
+             MakeSolidTriangle((Vec3){-1.0f, -0.4f, 1.0f}, (Vec3){-0.2f, -0.4f, 1.0f}, (Vec3){-0.6f, 0.4f, 1.0f},
+                               (Vec3){1.0f, 0.0f, 0.0f}));
+    AddModel(&scene,
+             MakeSolidTriangle((Vec3){0.4f, -0.8f, -1.0f}, (Vec3){2.0f, -0.8f, -1.0f}, (Vec3){1.2f, 0.8f, -1.0f},
+                               (Vec3){1.0f, 0.0f, 0.0f}));
 
     settings.fogNear = 2.0f;
     settings.fogFar = 4.0f;

@@ -43,12 +43,24 @@ void PlotPixelZ(Renderer *renderer, int x, int y, float z, Vec4 color) {
 // Ref: https://en.wikipedia.org/wiki/Viewing_frustum
 // Ref: https://www.songho.ca/opengl/gl_projectionmatrix.html
 static bool IsTriangleOutsideView(Vec4 a, Vec4 b, Vec4 c) {
-    if (a.x < -a.w && b.x < -b.w && c.x < -c.w) return true;
-    if (a.x >  a.w && b.x >  b.w && c.x >  c.w) return true;
-    if (a.y < -a.w && b.y < -b.w && c.y < -c.w) return true;
-    if (a.y >  a.w && b.y >  b.w && c.y >  c.w) return true;
-    if (a.z < -a.w && b.z < -b.w && c.z < -c.w) return true;
-    if (a.z >  a.w && b.z >  b.w && c.z >  c.w) return true;
+    if (a.x < -a.w && b.x < -b.w && c.x < -c.w) {
+        return true;
+    }
+    if (a.x > a.w && b.x > b.w && c.x > c.w) {
+        return true;
+    }
+    if (a.y < -a.w && b.y < -b.w && c.y < -c.w) {
+        return true;
+    }
+    if (a.y > a.w && b.y > b.w && c.y > c.w) {
+        return true;
+    }
+    if (a.z < -a.w && b.z < -b.w && c.z < -c.w) {
+        return true;
+    }
+    if (a.z > a.w && b.z > b.w && c.z > c.w) {
+        return true;
+    }
     return false;
 }
 
@@ -96,8 +108,12 @@ static void DrawHorizontalSpan(Renderer *renderer, const ShadeContext *shadeCont
     int width = renderer->settings->width;
     int xStart = (int)ceilf(left.screenPos.x - 0.5f);
     int xEnd = (int)ceilf(right.screenPos.x - 0.5f) - 1;
-    if (xStart < 0) xStart = 0;
-    if (xEnd >= width) xEnd = width - 1;
+    if (xStart < 0) {
+        xStart = 0;
+    }
+    if (xEnd >= width) {
+        xEnd = width - 1;
+    }
     if (xStart > xEnd) {
         return;
     }
@@ -138,7 +154,7 @@ static void DrawHorizontalSpan(Renderer *renderer, const ShadeContext *shadeCont
 static void DrawTriangleZ(Renderer *renderer, const ShadeContext *shadeContext, ShadeVertex v0, ShadeVertex v1,
                           ShadeVertex v2) {
     float signedArea = (v1.screenPos.x - v0.screenPos.x) * (v2.screenPos.y - v0.screenPos.y) -
-                       (v2.screenPos.x - v0.screenPos.x) * (v1.screenPos.y - v0.screenPos.y);
+        (v2.screenPos.x - v0.screenPos.x) * (v1.screenPos.y - v0.screenPos.y);
     if (renderer->settings->backfaceCulling) {
         if (signedArea <= 0.0f) {
             return;
@@ -148,9 +164,21 @@ static void DrawTriangleZ(Renderer *renderer, const ShadeContext *shadeContext, 
     }
 
     // Sort corners from top to bottom: v0.screenPos.y <= v1.screenPos.y <= v2.screenPos.y
-    if (v0.screenPos.y > v1.screenPos.y) { ShadeVertex tmp = v0; v0 = v1; v1 = tmp; }
-    if (v1.screenPos.y > v2.screenPos.y) { ShadeVertex tmp = v1; v1 = v2; v2 = tmp; }
-    if (v0.screenPos.y > v1.screenPos.y) { ShadeVertex tmp = v0; v0 = v1; v1 = tmp; }
+    if (v0.screenPos.y > v1.screenPos.y) {
+        ShadeVertex tmp = v0;
+        v0 = v1;
+        v1 = tmp;
+    }
+    if (v1.screenPos.y > v2.screenPos.y) {
+        ShadeVertex tmp = v1;
+        v1 = v2;
+        v2 = tmp;
+    }
+    if (v0.screenPos.y > v1.screenPos.y) {
+        ShadeVertex tmp = v0;
+        v0 = v1;
+        v1 = tmp;
+    }
 
     float totalHeight = v2.screenPos.y - v0.screenPos.y;
     if (totalHeight < 1e-6f) {
@@ -160,8 +188,12 @@ static void DrawTriangleZ(Renderer *renderer, const ShadeContext *shadeContext, 
     int height = renderer->settings->height;
     int yStart = (int)ceilf(v0.screenPos.y - 0.5f);
     int yEnd = (int)ceilf(v2.screenPos.y - 0.5f) - 1;
-    if (yStart < 0) yStart = 0;
-    if (yEnd >= height) yEnd = height - 1;
+    if (yStart < 0) {
+        yStart = 0;
+    }
+    if (yEnd >= height) {
+        yEnd = height - 1;
+    }
     if (yStart > yEnd) {
         return;
     }
@@ -206,8 +238,12 @@ void VisualizeZBuffer(Renderer *renderer) {
     for (int i = 0; i < pixelCount; ++i) {
         float z = renderer->zBuffer[i];
         if (isfinite(z)) {
-            if (z < minZ) minZ = z;
-            if (z > maxZ) maxZ = z;
+            if (z < minZ) {
+                minZ = z;
+            }
+            if (z > maxZ) {
+                maxZ = z;
+            }
         }
     }
 

@@ -48,9 +48,8 @@ Vec3 ClipToNDC(Vec4 v) {
 }
 
 Vec3 NDCToScreen(Vec3 ndc, const Renderer *r) {
-    float scale = r->settings->scaleWithWindow
-                      ? (MIN((float)r->settings->width, (float)r->settings->height) * 0.5f)
-                      : r->settings->pixelsPerUnit;
+    float scale = r->settings->scaleWithWindow ? (MIN((float)r->settings->width, (float)r->settings->height) * 0.5f)
+                                               : r->settings->pixelsPerUnit;
     return (Vec3){
         ((float)r->settings->width * 0.5f) + scale * ndc.x,
         ((float)r->settings->height * 0.5f) + scale * ndc.y,
@@ -58,9 +57,7 @@ Vec3 NDCToScreen(Vec3 ndc, const Renderer *r) {
     };
 }
 
-Vec3 ClipToScreen(Vec4 v, const Renderer *r) {
-    return NDCToScreen(ClipToNDC(v), r);
-}
+Vec3 ClipToScreen(Vec4 v, const Renderer *r) { return NDCToScreen(ClipToNDC(v), r); }
 
 Vec2i V4toScreen(Vec4 v, const Renderer *r) {
     Vec3 screen = ClipToScreen(v, r);
@@ -72,12 +69,12 @@ bool IsClipPointVisible(Vec4 v) { return (v.w > 0) && (-v.w <= v.z) && (v.z <= v
 RenderSettings MakeDefaultRenderSettings(void) {
     RenderSettings settings = {};
 
-    settings.backgroundColor = (Vec4){0.14f, 0.16f, 0.20f, 1.0f};   // Soft slate twilight
-    settings.wireframeColor = (Vec4){0.78f, 0.82f, 0.88f, 1.0f};    // Soft mist blue-gray
-    settings.activeModelColor = (Vec4){0.62f, 0.82f, 0.74f, 1.0f};  // Calming sage mint
-    settings.boundingBoxColor = (Vec4){0.90f, 0.82f, 0.62f, 1.0f};  // Muted warm sand
+    settings.backgroundColor = (Vec4){0.14f, 0.16f, 0.20f, 1.0f}; // Soft slate twilight
+    settings.wireframeColor = (Vec4){0.78f, 0.82f, 0.88f, 1.0f}; // Soft mist blue-gray
+    settings.activeModelColor = (Vec4){0.62f, 0.82f, 0.74f, 1.0f}; // Calming sage mint
+    settings.boundingBoxColor = (Vec4){0.90f, 0.82f, 0.62f, 1.0f}; // Muted warm sand
     settings.vertexNormalColor = (Vec4){0.62f, 0.78f, 0.88f, 1.0f}; // Dusty powder blue
-    settings.faceNormalColor = (Vec4){0.88f, 0.68f, 0.62f, 1.0f};   // Muted terracotta rose
+    settings.faceNormalColor = (Vec4){0.88f, 0.68f, 0.62f, 1.0f}; // Muted terracotta rose
 
     settings.showDebugLayer = true;
     settings.showCameras = true;
