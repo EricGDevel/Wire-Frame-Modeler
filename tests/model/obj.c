@@ -326,6 +326,77 @@ static void TestCalcFaceCenter(void) {
     EXPECT_VEC3("CalcFaceCenter: symmetric around origin -> (0,0,0)", c3, ((Vec3){0, 0, 0}));
 }
 
+static void TestFaceLookupAndWorldTransformHelpers(void) {
+    const char *obj =
+        "v 1 0 0\n"
+        "v 0 1 0\n"
+        "v 0 0 1\n"
+        "vt 0.1 0.2\n"
+        "vt 0.3 0.4\n"
+        "vt 0.5 0.6\n"
+        "vn 1 0 0\n"
+        "vn 0 1 0\n"
+        "vn 0 0 1\n"
+        "f 1/1/1 2/2/2 3/3/3\n"
+        "f 1 2 3\n";
+
+    Model m = LoadModelFromStr(obj);
+    m.position = (Vec3){10.0f, 20.0f, 30.0f};
+    m.rotation = (Vec3){0.0f, PI * 0.5f, 0.0f}; // +90 deg around Y: (1,0,0)->(0,0,-1), (0,1,0)->(0,1,0), (0,0,1)->(1,0,0)
+    m.scale = (Vec3){1.0f, 1.0f, 1.0f};
+    m.modelTransform = CalcModelTransform(&m);
+
+    // 1. GetFaceVertices & GetFaceWorldVertices
+    Vec3 a, b, c;
+    EXPECT_TRUE("GetFaceVertices: valid face returns true", GetFaceVertices(&m, &m.faces[0], &a, &b, &c));
+    EXPECT_VEC3("GetFaceVertices: a", a, ((Vec3){1, 0, 0}));
+    EXPECT_VEC3("GetFaceVertices: b", b, ((Vec3){0, 1, 0}));
+    EXPECT_VEC3("GetFaceVertices: c", c, ((Vec3){0, 0, 1}));
+
+    TriangleFace badFace = {.a = {0, 0, 0}, .b = {1, 0, 0}, .c = {2, 0, 0}};
+    EXPECT_TRUE("GetFaceVertices: zero index returns false", !GetFaceVertices(&m, &badFace, &a, &b, &c));
+
+    Vec3 wA, wB, wC;
+    EXPECT_TRUE("GetFaceWorldVertices: valid face returns true", GetFaceWorldVertices(&m, &m.faces[0], &wA, &wB, &wC));
+    EXPECT_VEC3("GetFaceWorldVertices: rotated + translated a", wA, ((Vec3){10.0f, 20.0f, 29.0f}));
+    EXPECT_VEC3("GetFaceWorldVertices: rotated + translated b", wB, ((Vec3){10.0f, 21.0f, 30.0f}));
+    EXPECT_VEC3("GetFaceWorldVertices: rotated + translated c", wC, ((Vec3){11.0f, 20.0f, 30.0f}));
+
+    // 2. GetFaceNormals & GetFaceWorldNormals (translation ignored, rotation applied to all 3 distinct normals)
+    Vec3 nA, nB, nC;
+    EXPECT_TRUE("GetFaceNormals: valid face returns true", GetFaceNormals(&m, &m.faces[0], &nA, &nB, &nC));
+    EXPECT_VEC3("GetFaceNormals: nA", nA, ((Vec3){1, 0, 0}));
+    EXPECT_VEC3("GetFaceNormals: nB", nB, ((Vec3){0, 1, 0}));
+    EXPECT_VEC3("GetFaceNormals: nC", nC, ((Vec3){0, 0, 1}));
+    EXPECT_TRUE("GetFaceNormals: face without vn returns false", !GetFaceNormals(&m, &m.faces[1], &nA, &nB, &nC));
+
+    Vec3 wNA, wNB, wNC;
+    EXPECT_TRUE("GetFaceWorldNormals: valid face returns true", GetFaceWorldNormals(&m, &m.faces[0], &wNA, &wNB, &wNC));
+    EXPECT_VEC3("GetFaceWorldNormals: rotated nA (1,0,0) -> (0,0,-1)", wNA, ((Vec3){0.0f, 0.0f, -1.0f}));
+    EXPECT_VEC3("GetFaceWorldNormals: rotated nB (0,1,0) -> (0,1,0)", wNB, ((Vec3){0.0f, 1.0f, 0.0f}));
+    EXPECT_VEC3("GetFaceWorldNormals: rotated nC (0,0,1) -> (1,0,0)", wNC, ((Vec3){1.0f, 0.0f, 0.0f}));
+
+    // 3. Non-uniform scale on TransformFaceNormalsToWorld
+    m.rotation = (Vec3){0.0f, 0.0f, 0.0f};
+    m.scale = (Vec3){2.0f, 1.0f, 1.0f};
+    Vec3 diag = V3Normalize((Vec3){1.0f, 1.0f, 0.0f});
+    TransformFaceNormalsToWorld(&m, diag, (Vec3){0.0f, 1.0f, 0.0f}, (Vec3){0.0f, 0.0f, 1.0f}, &wNA, &wNB, &wNC);
+    Vec3 expectedScaled = V3Normalize((Vec3){0.5f, 1.0f, 0.0f});
+    EXPECT_VEC3("TransformFaceNormalsToWorld: non-uniform scale (2,1,1) tilts diag toward +Y", wNA, expectedScaled);
+    EXPECT_VEC3("TransformFaceNormalsToWorld: nB stays (0,1,0)", wNB, ((Vec3){0.0f, 1.0f, 0.0f}));
+    EXPECT_VEC3("TransformFaceNormalsToWorld: nC stays (0,0,1)", wNC, ((Vec3){0.0f, 0.0f, 1.0f}));
+
+    // 4. GetFaceTextures
+    Vec2 tA, tB, tC;
+    EXPECT_TRUE("GetFaceTextures: valid face returns true", GetFaceTextures(&m, &m.faces[0], &tA, &tB, &tC));
+    EXPECT_VEC2("GetFaceTextures: tA", tA, ((Vec2){0.1f, 0.2f}));
+    EXPECT_VEC2("GetFaceTextures: tB", tB, ((Vec2){0.3f, 0.4f}));
+    EXPECT_VEC2("GetFaceTextures: tC", tC, ((Vec2){0.5f, 0.6f}));
+    EXPECT_TRUE("GetFaceTextures: face without vt returns false", !GetFaceTextures(&m, &m.faces[1], &tA, &tB, &tC));
+
+    FreeModel(&m);
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR); // Silence expected OBJ loader warnings during edge-case tests
     PrintSuiteHeader("Running Model & OBJ Loader Unit Tests");
@@ -343,6 +414,7 @@ int main(void) {
     TestQuadFaceTriangulation();
     TestCalcFaceNormal();
     TestCalcFaceCenter();
+    TestFaceLookupAndWorldTransformHelpers();
 
     return TestSummary();
 }

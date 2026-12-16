@@ -137,19 +137,6 @@ void DrawBoundingBox(Renderer *renderer, Mat4 projMat, const Model *m) {
     }
 }
 
-// Fetches the 3 local-space corners of a face (1-based OBJ indices). Returns false if any index is out of range.
-static bool GetFaceVertices(const Model *m, const TriangleFace *f, Vec3 *a, Vec3 *b, Vec3 *c) {
-    int aIndex = f->a.v, bIndex = f->b.v, cIndex = f->c.v;
-    if (aIndex == 0 || bIndex == 0 || cIndex == 0 ||
-        aIndex > m->vertexCount || bIndex > m->vertexCount || cIndex > m->vertexCount) {
-        return false;
-    }
-    *a = m->vertices[aIndex - 1];
-    *b = m->vertices[bIndex - 1];
-    *c = m->vertices[cIndex - 1];
-    return true;
-}
-
 void DrawModelWireframe(Renderer *renderer, Mat4 projMat, const Model *m, Vec4 edgeColor) {
     for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
         Vec3 a, b, c;
@@ -175,19 +162,14 @@ void DrawModelVertexNormals(Renderer *renderer, Mat4 projMat, const Model *m) {
 }
 
 void DrawModelFaceNormals(Renderer *renderer, const Model *m) {
-    Mat4 modelMat = m->modelTransform;
     float normalLength = renderer->settings->normalLength;
     Vec4 color = renderer->settings->faceNormalColor;
 
     for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
-        Vec3 a, b, c;
-        if (!GetFaceVertices(m, &m->faces[faceIndex], &a, &b, &c)) {
+        Vec3 wA, wB, wC;
+        if (!GetFaceWorldVertices(m, &m->faces[faceIndex], &wA, &wB, &wC)) {
             continue;
         }
-
-        Vec3 wA = M4MulV3(modelMat, a);
-        Vec3 wB = M4MulV3(modelMat, b);
-        Vec3 wC = M4MulV3(modelMat, c);
 
         Vec3 faceCenter = CalcFaceCenter(wA, wB, wC);
         Vec3 faceNormal = CalcFaceNormal(wA, wB, wC);

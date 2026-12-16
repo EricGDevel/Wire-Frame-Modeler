@@ -264,24 +264,15 @@ void DrawModelsSolid(Scene *scene, Renderer *renderer) {
             continue;
         }
 
-        Mat4 modelMat = m->modelTransform;
         Mat4 mvp = getModelTransform(renderer->viewProj, m);
         ShadeContext shadeCtx = MakeShadeContext(scene, m, settings->backfaceCulling);
 
         for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
             TriangleFace *f = &m->faces[faceIndex];
-            int aIndex = f->a.v, bIndex = f->b.v, cIndex = f->c.v;
-            if (aIndex == 0 || bIndex == 0 || cIndex == 0) {
+            Vec3 a, b, c;
+            if (!GetFaceVertices(m, f, &a, &b, &c)) {
                 continue;
             }
-            if (aIndex > m->vertexCount || bIndex > m->vertexCount || cIndex > m->vertexCount) {
-                continue;
-            }
-
-            // Indexes start from 1 according to obj spec
-            Vec3 a = m->vertices[aIndex - 1];
-            Vec3 b = m->vertices[bIndex - 1];
-            Vec3 c = m->vertices[cIndex - 1];
 
             Vec4 aClip = M4MulV4(mvp, V3toV4(a));
             Vec4 bClip = M4MulV4(mvp, V3toV4(b));
@@ -297,9 +288,8 @@ void DrawModelsSolid(Scene *scene, Renderer *renderer) {
                 continue;
             }
 
-            Vec3 wA = M4MulV3(modelMat, a);
-            Vec3 wB = M4MulV3(modelMat, b);
-            Vec3 wC = M4MulV3(modelMat, c);
+            Vec3 wA, wB, wC;
+            TransformFaceToWorld(m, a, b, c, &wA, &wB, &wC);
 
             Vec4 faceColor;
             switch (m->shadingMode) {
