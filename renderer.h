@@ -59,6 +59,7 @@ typedef struct RenderSettings {
 
 typedef struct Renderer {
     RenderSettings *settings;
+    const Camera *activeCamera; // Active camera for the current frame, updated in RenderScene
     Vec4 *pixels;
     float *zBuffer;
     Mat4 viewProj; // Active camera P * V, updated once per frame in RenderScene

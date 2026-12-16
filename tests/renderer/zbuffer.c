@@ -6,6 +6,7 @@
 
 #include "../../renderer.h"
 #include "../../scene.h"
+#include "../../effects.h"
 
 static Renderer MakeZTestRenderer(RenderSettings *settings, int width, int height) {
     *settings = MakeDefaultRenderSettings();
@@ -303,6 +304,85 @@ static void TestZBufferVisualization(void) {
     FreeZTestRenderer(&renderer);
 }
 
+static void TestFogEffect(void) {
+    RenderSettings settings;
+    const int W = 200, H = 200;
+    Renderer renderer = MakeZTestRenderer(&settings, W, H);
+    settings.fogColor = (Vec4){0.2f, 0.4f, 0.8f, 1.0f};
+    settings.fogNear = 0.0f;
+    settings.fogFar = 1.0f;
+
+    Vec4 red = (Vec4){1.0f, 0.0f, 0.0f, 1.0f};
+
+    // 1. Disabled: returns modelColor unchanged even past fogFar
+    settings.enableFog = false;
+    renderer.zBuffer[0] = 0.9f;
+    EXPECT_VEC4("Fog: disabled returns modelColor unchanged", fog(&renderer, 0, red), red);
+
+    // 2. Enabled: depth <= fogNear -> modelColor
+    settings.enableFog = true;
+    renderer.zBuffer[0] = -0.2f;
+    EXPECT_VEC4("Fog: depth <= fogNear returns modelColor", fog(&renderer, 0, red), red);
+
+    // 3. Enabled: depth >= fogFar -> fogColor
+    renderer.zBuffer[0] = 1.0f;
+    EXPECT_VEC4("Fog: depth >= fogFar returns fogColor", fog(&renderer, 0, red), settings.fogColor);
+
+    // 4. Enabled: midpoint depth -> 50/50 blend
+    renderer.zBuffer[0] = 0.5f;
+    EXPECT_VEC4("Fog: midpoint depth blends 50/50", fog(&renderer, 0, red),
+                ((Vec4){0.6f, 0.2f, 0.4f, 1.0f}));
+
+    // 5. End-to-end RenderScene (ortho camera, zNear=1, zFar=5): near tri at z=1 (dist=2, ndc=-0.5),
+    //    far tri at z=-1 (dist=4, ndc=+0.5) with fogNear=-0.5, fogFar=0.5
+    Scene scene = {};
+    Camera cam = MakeDefaultCamera();
+    cam.pType = PTOrthographic;
+    cam.left = -1.0f;
+    cam.right = 1.0f;
+    cam.bottom = -1.0f;
+    cam.top = 1.0f;
+    cam.zNear = 1.0f;
+    cam.zFar = 5.0f;
+    AddCamera(&scene, cam);
+
+    // Left triangle closer (z = 1.0), right triangle farther (z = -1.0)
+    AddModel(&scene, MakeSolidTriangle((Vec3){-0.4f, -0.2f, 1.0f}, (Vec3){-0.05f, -0.2f, 1.0f},
+                                       (Vec3){-0.2f, 0.2f, 1.0f}, (Vec3){1.0f, 0.0f, 0.0f}));
+    AddModel(&scene, MakeSolidTriangle((Vec3){0.05f, -0.2f, -1.0f}, (Vec3){0.4f, -0.2f, -1.0f},
+                                       (Vec3){0.2f, 0.2f, -1.0f}, (Vec3){1.0f, 0.0f, 0.0f}));
+
+    settings.fogNear = -0.5f;
+    settings.fogFar = 0.5f;
+    settings.fogColor = (Vec4){0.0f, 0.0f, 1.0f, 1.0f};
+    settings.enableFog = true;
+    RenderScene(&scene, &renderer, 0.0);
+
+    // Sample a filled pixel on the left (near) and right (far) halves at y = H/2
+    float nearBlue = -1.0f, farBlue = -1.0f;
+    for (int x = 0; x < W / 2; ++x) {
+        if (isfinite(renderer.zBuffer[(H / 2) * W + x])) {
+            nearBlue = renderer.pixels[(H / 2) * W + x].b;
+            break;
+        }
+    }
+    for (int x = W / 2; x < W; ++x) {
+        if (isfinite(renderer.zBuffer[(H / 2) * W + x])) {
+            farBlue = renderer.pixels[(H / 2) * W + x].b;
+            break;
+        }
+    }
+    EXPECT_TRUE("Fog RenderScene: found filled near and far pixels", nearBlue >= 0.0f && farBlue >= 0.0f);
+    EXPECT_TRUE("Fog RenderScene: farther triangle blends much more toward blue fogColor",
+                farBlue > nearBlue + 0.5f);
+
+    RemoveModel(&scene, 1);
+    RemoveModel(&scene, 0);
+    arrfree(scene.models);
+    arrfree(scene.cameras);
+    FreeZTestRenderer(&renderer);
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR);
     PrintSuiteHeader("Running Z-Buffer Renderer Unit Tests");
@@ -313,6 +393,7 @@ int main(void) {
     TestZBufferBackfaceCulling();
     TestZBufferNearPlaneClippingAndOrtho();
     TestZBufferVisualization();
+    TestFogEffect();
 
     return TestSummary();
 }
