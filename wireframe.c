@@ -154,11 +154,29 @@ void DrawModelWireframe(Renderer *renderer, Mat4 projMat, const Model *m, Vec4 e
     }
 }
 
-void DrawModelVertexNormals(Renderer *renderer, Mat4 projMat, const Model *m) {
-    // TODO: draw vertex normals using settings->normalLength and settings->vertexNormalColor
-    (void)renderer;
-    (void)projMat;
-    (void)m;
+void DrawModelVertexNormals(Renderer *renderer, const Model *m) {
+    float normalLength = renderer->settings->normalLength;
+    Vec4 color = renderer->settings->vertexNormalColor;
+
+    for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
+        const TriangleFace *f = &m->faces[faceIndex];
+        Vec3 wA, wB, wC;
+        if (!GetFaceWorldVertices(m, f, &wA, &wB, &wC)) {
+            continue;
+        }
+        Vec3 wNA, wNB, wNC;
+        if (!GetFaceWorldNormals(m, f, &wNA, &wNB, &wNC)) {
+            continue;
+        }
+
+        Vec3 naEnd = V3Add(wA, V3MulS(wNA, normalLength));
+        Vec3 nbEnd = V3Add(wB, V3MulS(wNB, normalLength));
+        Vec3 ncEnd = V3Add(wC, V3MulS(wNC, normalLength));
+
+        Draw3DLine(renderer, renderer->viewProj, wA, naEnd, color);
+        Draw3DLine(renderer, renderer->viewProj, wB, nbEnd, color);
+        Draw3DLine(renderer, renderer->viewProj, wC, ncEnd, color);
+    }
 }
 
 void DrawModelFaceNormals(Renderer *renderer, const Model *m) {
@@ -196,7 +214,7 @@ void DrawModelOverlays(Scene *scene, Renderer *renderer) {
             continue;
         }
 
-        if (drawWireframe || drawBBox || drawVNorm) {
+        if (drawWireframe || drawBBox) {
             Mat4 projMat = getModelTransform(renderer->viewProj, m);
             if (drawWireframe) {
                 Vec4 edgeColor =
@@ -206,9 +224,9 @@ void DrawModelOverlays(Scene *scene, Renderer *renderer) {
             if (drawBBox) {
                 DrawBoundingBox(renderer, projMat, m);
             }
-            if (drawVNorm) {
-                DrawModelVertexNormals(renderer, projMat, m);
-            }
+        }
+        if (drawVNorm) {
+            DrawModelVertexNormals(renderer, m);
         }
         if (drawFNorm) {
             DrawModelFaceNormals(renderer, m);
