@@ -256,8 +256,17 @@ Vec3 TransformDeltaByCamera(Vec3 localDelta, const Camera *cam, bool relativeToC
 void CreateInterface(RenderSettings *settings, Scene *scene) {
     static bool styleInitialized = false;
     if (!styleInitialized) {
-        GuiSetStyle(DEFAULT, TEXT_COLOR_NORMAL, 0x222222ff);
-        GuiSetStyle(DEFAULT, LINE_COLOR, 0x334455ff);
+        GuiSetStyle(DEFAULT, BACKGROUND_COLOR, 0xf2f4f7ff);
+        GuiSetStyle(DEFAULT, BASE_COLOR_NORMAL, 0xe4e8eeff);
+        GuiSetStyle(DEFAULT, BORDER_COLOR_NORMAL, 0xb8c2ceff);
+        GuiSetStyle(DEFAULT, TEXT_COLOR_NORMAL, 0x2e3440ff);
+        GuiSetStyle(DEFAULT, BASE_COLOR_FOCUSED, 0xd4e2ecff);
+        GuiSetStyle(DEFAULT, BORDER_COLOR_FOCUSED, 0x7b9bb8ff);
+        GuiSetStyle(DEFAULT, TEXT_COLOR_FOCUSED, 0x243447ff);
+        GuiSetStyle(DEFAULT, BASE_COLOR_PRESSED, 0xb8d4c8ff);
+        GuiSetStyle(DEFAULT, BORDER_COLOR_PRESSED, 0x6b9a87ff);
+        GuiSetStyle(DEFAULT, TEXT_COLOR_PRESSED, 0x1e332bff);
+        GuiSetStyle(DEFAULT, LINE_COLOR, 0x7c8a99ff);
         styleInitialized = true;
     }
 

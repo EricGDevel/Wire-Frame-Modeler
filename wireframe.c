@@ -8,9 +8,9 @@
 #define CAMPLUS_RIGHT_LEN   0.3f
 
 // Muted pastel Blender-style axis colors (X=Right red, Y=Up green, Z=Forward blue)
-static const Vec4 CAM_AXIS_RIGHT_COLOR   = {0.85f, 0.45f, 0.48f, 1.0f};
-static const Vec4 CAM_AXIS_UP_COLOR      = {0.50f, 0.80f, 0.55f, 1.0f};
-static const Vec4 CAM_AXIS_FORWARD_COLOR = {0.48f, 0.66f, 0.88f, 1.0f};
+static const Vec4 CAM_AXIS_RIGHT_COLOR   = {0.84f, 0.56f, 0.58f, 1.0f}; // Dusty rose
+static const Vec4 CAM_AXIS_UP_COLOR      = {0.58f, 0.78f, 0.64f, 1.0f}; // Soft sage
+static const Vec4 CAM_AXIS_FORWARD_COLOR = {0.56f, 0.70f, 0.86f, 1.0f}; // Powder periwinkle
 
 /**
  * Generalized integer Bresenham line drawer between screen-space endpoints p1 and p2 (xy = pixels, z = NDC depth).
