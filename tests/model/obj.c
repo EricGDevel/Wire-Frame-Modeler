@@ -291,6 +291,30 @@ static void TestQuadFaceTriangulation(void) {
     FreeModel(&teapot);
 }
 
+static void TestCalcFaceNormal(void) {
+    // 1. CCW triangle in XY plane -> +Z
+    Vec3 nXY = CalcFaceNormal((Vec3){0, 0, 0}, (Vec3){1, 0, 0}, (Vec3){0, 1, 0});
+    EXPECT_VEC3("CalcFaceNormal: XY plane CCW -> (0,0,1)", nXY, ((Vec3){0, 0, 1}));
+
+    // 2. Reversed winding (CW) in XY plane -> -Z
+    Vec3 nXYRev = CalcFaceNormal((Vec3){0, 0, 0}, (Vec3){0, 1, 0}, (Vec3){1, 0, 0});
+    EXPECT_VEC3("CalcFaceNormal: XY plane CW -> (0,0,-1)", nXYRev, ((Vec3){0, 0, -1}));
+
+    // 3. Translated and scaled triangle -> still unit length (0,0,1)
+    Vec3 nScaled = CalcFaceNormal((Vec3){2, 3, 1}, (Vec3){6, 3, 1}, (Vec3){2, 7, 1});
+    EXPECT_VEC3("CalcFaceNormal: translated/scaled triangle normalized -> (0,0,1)", nScaled, ((Vec3){0, 0, 1}));
+
+    // 4. XZ plane triangle -> +Y
+    Vec3 nXZ = CalcFaceNormal((Vec3){0, 0, 0}, (Vec3){0, 0, 1}, (Vec3){1, 0, 0});
+    EXPECT_VEC3("CalcFaceNormal: XZ plane -> (0,1,0)", nXZ, ((Vec3){0, 1, 0}));
+
+    // 5. Tilted 3D triangle -> (1,1,1) / sqrt(3)
+    float invSqrt3 = 1.0f / sqrtf(3.0f);
+    Vec3 nDiag = CalcFaceNormal((Vec3){1, 0, 0}, (Vec3){0, 1, 0}, (Vec3){0, 0, 1});
+    EXPECT_VEC3("CalcFaceNormal: tilted 3D triangle -> (1,1,1)/sqrt(3)", nDiag,
+                ((Vec3){invSqrt3, invSqrt3, invSqrt3}));
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR); // Silence expected OBJ loader warnings during edge-case tests
     PrintSuiteHeader("Running Model & OBJ Loader Unit Tests");
@@ -306,6 +330,7 @@ int main(void) {
     TestFacesVertexOnlySpec();
     TestScientificNotationVertices();
     TestQuadFaceTriangulation();
+    TestCalcFaceNormal();
 
     return TestSummary();
 }

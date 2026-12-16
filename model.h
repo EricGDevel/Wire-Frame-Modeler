@@ -74,6 +74,7 @@ typedef struct Model {
 Model LoadModelFromStr(const char *str);
 Model LoadModelFromObjFile(const char *filename);
 Mat4 CalcModelTransform(Model *m);
+Vec3 CalcFaceNormal(Vec3 a, Vec3 b, Vec3 c);
 void FreeModel(Model *model);
 
 #endif // MODEL_HEADER

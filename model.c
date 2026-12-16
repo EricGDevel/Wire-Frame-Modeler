@@ -225,6 +225,12 @@ Mat4 CalcModelTransform(Model *m) {
     return M4MulM4(pos, rotate);
 }
 
+Vec3 CalcFaceNormal(Vec3 a, Vec3 b, Vec3 c) {
+    Vec3 e1 = V3Sub(b, a);
+    Vec3 e2 = V3Sub(c, a);
+    return V3Normalize(V3Cross(e1, e2));
+}
+
 static Model LoadModel(const char *data, int dataSize) {
     Model model = {};
 
