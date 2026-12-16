@@ -315,6 +315,17 @@ static void TestCalcFaceNormal(void) {
                 ((Vec3){invSqrt3, invSqrt3, invSqrt3}));
 }
 
+static void TestCalcFaceCenter(void) {
+    Vec3 c1 = CalcFaceCenter((Vec3){0, 0, 0}, (Vec3){3, 0, 0}, (Vec3){0, 3, 0});
+    EXPECT_VEC3("CalcFaceCenter: (0,0,0)-(3,0,0)-(0,3,0) -> (1,1,0)", c1, ((Vec3){1, 1, 0}));
+
+    Vec3 c2 = CalcFaceCenter((Vec3){-3, 6, 0}, (Vec3){0, -3, 9}, (Vec3){6, 0, -3});
+    EXPECT_VEC3("CalcFaceCenter: 3D mixed signs -> (1,1,2)", c2, ((Vec3){1, 1, 2}));
+
+    Vec3 c3 = CalcFaceCenter((Vec3){-1, -1, 0}, (Vec3){1, -1, 0}, (Vec3){0, 2, 0});
+    EXPECT_VEC3("CalcFaceCenter: symmetric around origin -> (0,0,0)", c3, ((Vec3){0, 0, 0}));
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR); // Silence expected OBJ loader warnings during edge-case tests
     PrintSuiteHeader("Running Model & OBJ Loader Unit Tests");
@@ -331,6 +342,7 @@ int main(void) {
     TestScientificNotationVertices();
     TestQuadFaceTriangulation();
     TestCalcFaceNormal();
+    TestCalcFaceCenter();
 
     return TestSummary();
 }

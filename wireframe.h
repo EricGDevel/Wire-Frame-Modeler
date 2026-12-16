@@ -14,7 +14,7 @@ void DrawCameraPositions(Scene *scene, Renderer *renderer);
 void DrawModelWireframe(Renderer *renderer, Mat4 projMat, const Model *m, Vec4 edgeColor);
 void DrawBoundingBox(Renderer *renderer, Mat4 projMat, const Model *m);
 void DrawModelVertexNormals(Renderer *renderer, Mat4 projMat, const Model *m);
-void DrawModelFaceNormals(Renderer *renderer, Mat4 projMat, const Model *m);
+void DrawModelFaceNormals(Renderer *renderer, const Model *m);
 
 // Single render pass for all enabled per-model overlays (wireframe, bounding box, normals)
 void DrawModelOverlays(Scene *scene, Renderer *renderer);

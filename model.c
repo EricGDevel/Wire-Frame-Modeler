@@ -231,6 +231,10 @@ Vec3 CalcFaceNormal(Vec3 a, Vec3 b, Vec3 c) {
     return V3Normalize(V3Cross(e1, e2));
 }
 
+Vec3 CalcFaceCenter(Vec3 a, Vec3 b, Vec3 c) {
+    return V3DivS(V3Add(V3Add(a, b), c), 3.0f);
+}
+
 static Model LoadModel(const char *data, int dataSize) {
     Model model = {};
 

@@ -137,21 +137,25 @@ void DrawBoundingBox(Renderer *renderer, Mat4 projMat, const Model *m) {
     }
 }
 
+// Fetches the 3 local-space corners of a face (1-based OBJ indices). Returns false if any index is out of range.
+static bool GetFaceVertices(const Model *m, const TriangleFace *f, Vec3 *a, Vec3 *b, Vec3 *c) {
+    int aIndex = f->a.v, bIndex = f->b.v, cIndex = f->c.v;
+    if (aIndex == 0 || bIndex == 0 || cIndex == 0 ||
+        aIndex > m->vertexCount || bIndex > m->vertexCount || cIndex > m->vertexCount) {
+        return false;
+    }
+    *a = m->vertices[aIndex - 1];
+    *b = m->vertices[bIndex - 1];
+    *c = m->vertices[cIndex - 1];
+    return true;
+}
+
 void DrawModelWireframe(Renderer *renderer, Mat4 projMat, const Model *m, Vec4 edgeColor) {
     for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
-        TriangleFace *f = &m->faces[faceIndex];
-        int aIndex = f->a.v, bIndex = f->b.v, cIndex = f->c.v;
-        if (aIndex == 0 || bIndex == 0 || cIndex == 0) {
-            // TODO: Print warning
+        Vec3 a, b, c;
+        if (!GetFaceVertices(m, &m->faces[faceIndex], &a, &b, &c)) {
             continue;
         }
-        if (aIndex > m->vertexCount || bIndex > m->vertexCount || cIndex > m->vertexCount) {
-            // TODO: Print warning
-            continue;
-        }
-
-        // Indexes start from 1 according to obj spec
-        Vec3 a = m->vertices[aIndex - 1], b = m->vertices[bIndex - 1], c = m->vertices[cIndex - 1];
         Vec4 a4 = M4MulV4(projMat, V3toV4(a));
         Vec4 b4 = M4MulV4(projMat, V3toV4(b));
         Vec4 c4 = M4MulV4(projMat, V3toV4(c));
@@ -170,11 +174,27 @@ void DrawModelVertexNormals(Renderer *renderer, Mat4 projMat, const Model *m) {
     (void)m;
 }
 
-void DrawModelFaceNormals(Renderer *renderer, Mat4 projMat, const Model *m) {
-    // TODO: draw face normals using settings->normalLength and settings->faceNormalColor
-    (void)renderer;
-    (void)projMat;
-    (void)m;
+void DrawModelFaceNormals(Renderer *renderer, const Model *m) {
+    Mat4 modelMat = m->modelTransform;
+    float normalLength = renderer->settings->normalLength;
+    Vec4 color = renderer->settings->faceNormalColor;
+
+    for (int faceIndex = 0; faceIndex < m->faceCount; faceIndex++) {
+        Vec3 a, b, c;
+        if (!GetFaceVertices(m, &m->faces[faceIndex], &a, &b, &c)) {
+            continue;
+        }
+
+        Vec3 wA = M4MulV3(modelMat, a);
+        Vec3 wB = M4MulV3(modelMat, b);
+        Vec3 wC = M4MulV3(modelMat, c);
+
+        Vec3 faceCenter = CalcFaceCenter(wA, wB, wC);
+        Vec3 faceNormal = CalcFaceNormal(wA, wB, wC);
+        Vec3 normalEnd = V3Add(faceCenter, V3MulS(faceNormal, normalLength));
+
+        Draw3DLine(renderer, renderer->viewProj, faceCenter, normalEnd, color);
+    }
 }
 
 void DrawModelOverlays(Scene *scene, Renderer *renderer) {
@@ -194,20 +214,22 @@ void DrawModelOverlays(Scene *scene, Renderer *renderer) {
             continue;
         }
 
-        Mat4 projMat = getModelTransform(renderer->viewProj, m);
-        if (drawWireframe) {
-            Vec4 edgeColor =
-                (modelIndex == scene->activeModelIndex) ? settings->activeModelColor : settings->wireframeColor;
-            DrawModelWireframe(renderer, projMat, m, edgeColor);
-        }
-        if (drawBBox) {
-            DrawBoundingBox(renderer, projMat, m);
-        }
-        if (drawVNorm) {
-            DrawModelVertexNormals(renderer, projMat, m);
+        if (drawWireframe || drawBBox || drawVNorm) {
+            Mat4 projMat = getModelTransform(renderer->viewProj, m);
+            if (drawWireframe) {
+                Vec4 edgeColor =
+                    (modelIndex == scene->activeModelIndex) ? settings->activeModelColor : settings->wireframeColor;
+                DrawModelWireframe(renderer, projMat, m, edgeColor);
+            }
+            if (drawBBox) {
+                DrawBoundingBox(renderer, projMat, m);
+            }
+            if (drawVNorm) {
+                DrawModelVertexNormals(renderer, projMat, m);
+            }
         }
         if (drawFNorm) {
-            DrawModelFaceNormals(renderer, projMat, m);
+            DrawModelFaceNormals(renderer, m);
         }
     }
 }

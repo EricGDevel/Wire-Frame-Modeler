@@ -81,7 +81,7 @@ RenderSettings MakeDefaultRenderSettings(void) {
     settings.showWorldAxes = false;
     settings.showStats = true;
     settings.showBoundingBox = false;
-    settings.normalLength = 0.2f;
+    settings.normalLength = 0.5f;
     settings.scaleWithWindow = true;
     settings.pixelsPerUnit = 450.0f;
 

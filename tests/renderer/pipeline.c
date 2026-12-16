@@ -379,6 +379,68 @@ static void TestLiangBarskyClipper(void) {
     free(renderer.pixels);
 }
 
+static void TestFaceNormalsDrawing(void) {
+    RenderSettings settings;
+    Renderer renderer = MakeTestRenderer(&settings, 240, 240);
+    settings.showWireframe = false;
+    settings.showSolid = false;
+    settings.showBoundingBox = false;
+    settings.normalLength = 0.25f;
+
+    Scene scene = {};
+    AddCamera(&scene, MakeDefaultCamera()); // Position (0,0,3), target (0,0,0)
+
+    // Tilted triangle in XZ plane so its +Y normal projects vertically across the screen (not head-on!)
+    Model tri = {};
+    arrput(tri.vertices, ((Vec3){-0.2f, 0.0f,  0.2f}));
+    arrput(tri.vertices, ((Vec3){ 0.2f, 0.0f,  0.2f}));
+    arrput(tri.vertices, ((Vec3){ 0.0f, 0.0f, -0.2f}));
+    tri.vertexCount = 3;
+    TriangleFace f = {.a = {1, 0, 0}, .b = {2, 0, 0}, .c = {3, 0, 0}};
+    arrput(tri.faces, f);
+    tri.faceCount = 1;
+    tri.scale = (Vec3){1.0f, 1.0f, 1.0f};
+    tri.modelTransform = CalcModelTransform(&tri);
+    AddModel(&scene, tri);
+    scene.activeModelIndex = 0;
+
+    // 1. Toggle OFF: 0 face-normal pixels
+    scene.models[0].showFaceNormals = false;
+    RenderScene(&scene, &renderer, 0.0);
+    EXPECT_INT("FaceNormals: toggle OFF draws 0 pixels",
+               CountPixelsWithColor(&renderer, settings.faceNormalColor), 0);
+
+    // 2. Toggle ON: draws normal line from face center along +Y
+    scene.models[0].showFaceNormals = true;
+    RenderScene(&scene, &renderer, 0.0);
+    int shortCount = CountPixelsWithColor(&renderer, settings.faceNormalColor);
+    EXPECT_TRUE("FaceNormals: toggle ON draws pixels even with wireframe OFF", shortCount > 0);
+
+    Vec3 center = CalcFaceCenter(tri.vertices[0], tri.vertices[1], tri.vertices[2]);
+    Vec3 normal = CalcFaceNormal(tri.vertices[0], tri.vertices[1], tri.vertices[2]);
+    Vec3 midPoint = V3Add(center, V3MulS(normal, settings.normalLength * 0.5f));
+    Vec2i midPx = V4toScreen(M4MulV4(renderer.viewProj, V3toV4(midPoint)), &renderer);
+    EXPECT_TRUE("FaceNormals: midpoint of drawn normal ray is colored",
+                HasColorNearPoint(&renderer, midPx, settings.faceNormalColor, 1));
+
+    // 3. Longer normalLength draws more pixels
+    settings.normalLength = 0.6f;
+    RenderScene(&scene, &renderer, 0.0);
+    int longCount = CountPixelsWithColor(&renderer, settings.faceNormalColor);
+    EXPECT_TRUE("FaceNormals: larger normalLength draws longer line", longCount > shortCount);
+
+    // 4. Hidden model draws 0 face-normal pixels
+    scene.models[0].hidden = true;
+    RenderScene(&scene, &renderer, 0.0);
+    EXPECT_INT("FaceNormals: hidden model draws 0 pixels",
+               CountPixelsWithColor(&renderer, settings.faceNormalColor), 0);
+
+    RemoveModel(&scene, 0);
+    arrfree(scene.models);
+    arrfree(scene.cameras);
+    free(renderer.pixels);
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR);
     PrintSuiteHeader("Running Renderer, Color & Frustum Culling Unit Tests");
@@ -390,6 +452,7 @@ int main(void) {
     TestBoundingBox();
     TestClipToNDCAndDrawNDCLine();
     TestLiangBarskyClipper();
+    TestFaceNormalsDrawing();
 
     return TestSummary();
 }
