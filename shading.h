@@ -4,9 +4,7 @@
 #include "scene.h"
 #include "math.h"
 
-/**
- * Per-model shading state built once per model in DrawModelsSolid and passed into shading functions.
- */
+// Shared lighting info for one model, created once per model before drawing its triangles.
 typedef struct ShadeContext {
     const Scene *scene;
     const Model *model;
@@ -14,29 +12,27 @@ typedef struct ShadeContext {
     bool backfaceCulling;
 } ShadeContext;
 
-/**
- * Per-vertex attributes carried through clipping and rasterization for Flat, Gouraud, and Phong shading.
- */
+// Data stored for each corner of a triangle as it gets clipped and drawn.
 typedef struct ShadeVertex {
     Vec4 clipPos;
     Vec3 worldPos;
     Vec3 normal;
-    Vec4 color; // Used by Flat (constant) and Gouraud (per-vertex evaluated color)
+    Vec4 color; // Used by Flat (one color for the whole triangle) and Gouraud (one color per corner)
 } ShadeVertex;
 
-// Builds a ShadeContext for the given model and active scene camera.
+// Collects the scene, model, active camera position, and backface-culling flag for shading.
 ShadeContext MakeShadeContext(const Scene *scene, const Model *model, bool backfaceCulling);
 
-// Evaluates the Phong reflection model (emissive + ambient + diffuse + specular) at a world-space point.
-Vec4 ShadePoint(const ShadeContext *ctx, Vec3 worldPos, Vec3 normal);
+// Computes the lit color at a single 3D point in world space using all enabled lights.
+Vec4 ShadePoint(const ShadeContext *context, Vec3 point, Vec3 normal);
 
-// Flat shading: evaluates lighting once per triangle at its centroid using the geometric face normal.
-Vec4 ShadeFlat(const ShadeContext *ctx, Vec3 wA, Vec3 wB, Vec3 wC);
+// Flat shading: computes one color for the whole triangle at its center.
+Vec4 ShadeFlat(const ShadeContext *context, Vec3 a, Vec3 b, Vec3 c);
 
-// Gouraud shading: evaluates lighting at a single vertex using its world-space normal.
-Vec4 ShadeGouraudVertex(const ShadeContext *ctx, Vec3 worldPos, Vec3 vertexNormal);
+// Gouraud shading: computes the lit color at one corner of a triangle.
+Vec4 ShadeGouraudVertex(const ShadeContext *context, Vec3 vertexPos, Vec3 vertexNormal);
 
-// Phong shading: evaluates lighting per pixel using the interpolated world position and normal.
-Vec4 ShadePhongFragment(const ShadeContext *ctx, Vec3 worldPos, Vec3 interpNormal);
+// Phong shading: computes the lit color at a single pixel using its blended position and normal.
+Vec4 ShadePhongPixel(const ShadeContext *context, Vec3 pixelPos, Vec3 normal);
 
 #endif // SHADING_HEADER

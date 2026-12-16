@@ -19,32 +19,22 @@ ShadeContext MakeShadeContext(const Scene *scene, const Model *model, bool backf
     return ctx;
 }
 
-/**
- * Evaluates emissive, ambient, Lambertian diffuse, and Phong specular terms at a single world-space
- * point with surface normal n across all enabled scene lights (or a default directional headlight
- * when no lights exist in the scene).
- *
- * Algorithm: Phong reflection model (Bui Tuong Phong, 1975) with Lambertian cosine diffuse reflectance.
- *
- * References:
- * - https://en.wikipedia.org/wiki/Phong_reflection_model
- * - https://en.wikipedia.org/wiki/Lambertian_reflectance
- * - https://learnopengl.com/Lighting/Basic-Lighting
- */
-Vec4 ShadePoint(const ShadeContext *ctx, Vec3 worldPos, Vec3 normal) {
-    const Scene *scene = ctx->scene;
-    const Model *model = ctx->model;
+// Computes the lit color at a single world-space point (emissive + ambient + diffuse + specular)
+// across all enabled scene lights, or a soft default headlight when no lights are in the scene.
+Vec4 ShadePoint(const ShadeContext *context, Vec3 point, Vec3 normal) {
+    const Scene *scene = context->scene;
+    const Model *model = context->model;
     Vec3 n = normal;
 
-    Vec3 viewDir = V3Normalize(V3Sub(ctx->camPos, worldPos));
-    if (!ctx->backfaceCulling && V3Dot(n, viewDir) < 0.0f) {
+    Vec3 viewDir = V3Normalize(V3Sub(context->camPos, point));
+    if (!context->backfaceCulling && V3Dot(n, viewDir) < 0.0f) {
         n = V3Neg(n);
     }
 
     Vec3 color = model->material.emissiveColor;
     int lightCount = arrlen(scene->lights);
     if (lightCount == 0) {
-        // Default headlight so models are clearly shaded even before lights are added
+        // Default headlight so models are clearly visible even before lights are added
         Vec3 defaultLightDir = V3Normalize((Vec3){0.4f, 0.7f, 0.8f});
         float ndotl = MAX(0.0f, V3Dot(n, defaultLightDir));
         Vec3 shaded = V3MulS(model->material.diffuseColor, 0.25f + 0.75f * ndotl);
@@ -59,7 +49,7 @@ Vec4 ShadePoint(const ShadeContext *ctx, Vec3 worldPos, Vec3 normal) {
             if (light->type == LIGHT_AMBIENT) {
                 color = V3Add(color, V3Mul(lightRgb, model->material.ambientColor));
             } else {
-                Vec3 lightDir = (light->type == LIGHT_POINT) ? V3Normalize(V3Sub(light->position, worldPos))
+                Vec3 lightDir = (light->type == LIGHT_POINT) ? V3Normalize(V3Sub(light->position, point))
                                                              : V3Normalize(V3Neg(light->direction));
                 float ndotl = MAX(0.0f, V3Dot(n, lightDir));
                 if (ndotl > 0.0f) {
@@ -85,27 +75,25 @@ Vec4 ShadePoint(const ShadeContext *ctx, Vec3 worldPos, Vec3 normal) {
     };
 }
 
-/**
- * Computes a single flat-shaded RGBA color for a world-space triangle (wA, wB, wC) at its centroid.
- */
-Vec4 ShadeFlat(const ShadeContext *ctx, Vec3 wA, Vec3 wB, Vec3 wC) {
-    Vec3 n = V3Normalize(V3Cross(V3Sub(wB, wA), V3Sub(wC, wA)));
-    Vec3 center = V3DivS(V3Add(V3Add(wA, wB), wC), 3.0f);
-    return ShadePoint(ctx, center, n);
+// Computes one flat color for the whole triangle (a, b, c in world space) at its center.
+Vec4 ShadeFlat(const ShadeContext *context, Vec3 a, Vec3 b, Vec3 c) {
+    Vec3 n = V3Normalize(V3Cross(V3Sub(b, a), V3Sub(c, a)));
+    Vec3 center = V3DivS(V3Add(V3Add(a, b), c), 3.0f);
+    return ShadePoint(context, center, n);
 }
 
-Vec4 ShadeGouraudVertex(const ShadeContext *ctx, Vec3 worldPos, Vec3 vertexNormal) {
-    // TODO: implement Gouraud per-vertex shading
-    (void)worldPos;
+Vec4 ShadeGouraudVertex(const ShadeContext *context, Vec3 vertexPos, Vec3 vertexNormal) {
+    // TODO: implement Gouraud shading for one triangle corner
+    (void)vertexPos;
     (void)vertexNormal;
-    Vec3 d = ctx->model->material.diffuseColor;
+    Vec3 d = context->model->material.diffuseColor;
     return (Vec4){d.r, d.g, d.b, 1.0f};
 }
 
-Vec4 ShadePhongFragment(const ShadeContext *ctx, Vec3 worldPos, Vec3 interpNormal) {
-    // TODO: implement Phong per-pixel shading
-    (void)worldPos;
-    (void)interpNormal;
-    Vec3 d = ctx->model->material.diffuseColor;
+Vec4 ShadePhongPixel(const ShadeContext *context, Vec3 pixelPos, Vec3 normal) {
+    // TODO: implement Phong shading for one pixel
+    (void)pixelPos;
+    (void)normal;
+    Vec3 d = context->model->material.diffuseColor;
     return (Vec4){d.r, d.g, d.b, 1.0f};
 }

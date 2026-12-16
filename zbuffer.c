@@ -304,11 +304,11 @@ void DrawModelsSolid(Scene *scene, Renderer *renderer) {
             Vec4 faceColor;
             switch (m->shadingMode) {
                 case SHADING_GOURAUD:
-                    // TODO: compute per-vertex colors via ShadeGouraudVertex and interpolate across the triangle
+                    // TODO: compute a color at each corner via ShadeGouraudVertex and blend it across the triangle
                     faceColor = ShadeFlat(&shadeCtx, wA, wB, wC);
                     break;
                 case SHADING_PHONG:
-                    // TODO: interpolate world positions & normals across the triangle and call ShadePhongFragment per pixel
+                    // TODO: blend world positions & normals across the triangle and call ShadePhongPixel at each pixel
                     faceColor = ShadeFlat(&shadeCtx, wA, wB, wC);
                     break;
                 case SHADING_FLAT:

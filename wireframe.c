@@ -117,8 +117,8 @@ void DrawCameraPositions(Scene *scene, Renderer *renderer) {
 }
 
 void DrawBoundingBox(Renderer *renderer, Mat4 projMat, const Model *m) {
-    // Get all 12 cube edges using a 3-bit vertex bitmask (1 bit per coordinate: 0 = min, 1 = max).
-    // Only emit an edge along an axis when its bit is 0 (0 -> 1) so each edge is drawn once.
+    // Draw all 12 cube edges using a 3-bit corner bitmask (1 bit per axis: 0 = min, 1 = max).
+    // Only draw an edge along an axis when its bit is 0 (0 -> 1) so each edge is drawn once.
     for (unsigned int i = 0; i < (1u << 3); i++) {
         Vec3 startVertex = m->minBound;
         for (int bit = 0; bit < 3; bit++) {
