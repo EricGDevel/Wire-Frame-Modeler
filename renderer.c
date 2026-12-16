@@ -2,6 +2,7 @@
 
 #include <raylib.h>
 
+#include "math.h"
 #include "stb_ds.h" // For dynamic arrays
 #include "wireframe.h"
 #include "zbuffer.h"
@@ -11,6 +12,7 @@ void plotPixel(Renderer *renderer, const int x, const int y, const Vec4 color) {
         renderer->pixels[y * renderer->settings->width + x] = color;
     }
 }
+
 
 Mat4 getCameraViewProj(const Camera *cam, const Renderer *renderer) {
     (void)renderer;
@@ -40,13 +42,21 @@ Mat4 getCameraTransform(const Camera *cam, Renderer *renderer, Mat4 modelTransfo
  * - https://www.songho.ca/opengl/gl_transform.html
  * - https://en.wikipedia.org/wiki/Homogeneous_coordinates
  */
-Vec3 ClipToScreen(Vec4 v, const Renderer *r) {
+Vec3 ClipToNDC(Vec4 v) {
     float invW = 1.0f / v.w;
+    return (Vec3){v.x * invW, v.y * invW, v.z * invW};
+}
+
+Vec3 NDCToScreen(Vec3 ndc, const Renderer *r) {
     return (Vec3){
-        ((float)r->settings->width * 0.5f) + 600.0f * (v.x * invW),
-        ((float)r->settings->height * 0.5f) + 600.0f * (v.y * invW),
-        v.z * invW,
+        ((float)r->settings->width * 0.5f) + 600.0f * ndc.x,
+        ((float)r->settings->height * 0.5f) + 600.0f * ndc.y,
+        ndc.z,
     };
+}
+
+Vec3 ClipToScreen(Vec4 v, const Renderer *r) {
+    return NDCToScreen(ClipToNDC(v), r);
 }
 
 Vec2i V4toScreen(Vec4 v, const Renderer *r) {
@@ -87,6 +97,7 @@ RenderSettings MakeDefaultRenderSettings(void) {
     settings.showSolid = true;
     settings.showZBuffer = false;
     settings.showWireframe = false;
+    settings.enableLineClipping = true;
     settings.backfaceCulling = false;
     settings.enableSSAA = false;
     settings.ssaaFactor = 2;

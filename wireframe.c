@@ -1,6 +1,8 @@
 #include "wireframe.h"
 
 #include <stddef.h>
+#include <stdlib.h>
+#include "math.h"
 #include "stb_ds.h" // For dynamic arrays
 
 #define CAMPLUS_FORWARD_LEN 0.6f
@@ -64,10 +66,19 @@ void bresenham(Renderer *renderer, const Vec2i p1, const Vec2i p2, const Vec4 co
                      false);
 }
 
+void DrawNDCLine(Renderer *renderer, Vec3 p1Ndc, Vec3 p2Ndc, Vec4 color) {
+    bool depthTest = renderer->settings->showSolid && renderer->zBuffer != NULL;
+    DrawLineInternal(renderer, NDCToScreen(p1Ndc, renderer), NDCToScreen(p2Ndc, renderer), color, depthTest);
+}
+
 void DrawClipLine(Renderer *renderer, Vec4 p1, Vec4 p2, Vec4 color) {
-    if (IsClipPointVisible(p1) && IsClipPointVisible(p2)) {
-        bool depthTest = renderer->settings->showSolid && renderer->zBuffer != NULL;
-        DrawLineInternal(renderer, ClipToScreen(p1, renderer), ClipToScreen(p2, renderer), color, depthTest);
+    if (renderer->settings->enableLineClipping) {
+        Vec4 clipped[2];
+        if (liangBarskyClipper(p1, p2, clipped)) {
+            DrawNDCLine(renderer, ClipToNDC(clipped[0]), ClipToNDC(clipped[1]), color);
+        }
+    } else if (IsClipPointVisible(p1) && IsClipPointVisible(p2)) {
+        DrawNDCLine(renderer, ClipToNDC(p1), ClipToNDC(p2), color);
     }
 }
 
@@ -199,4 +210,62 @@ void DrawModelOverlays(Scene *scene, Renderer *renderer) {
             DrawModelFaceNormals(renderer, projMat, m);
         }
     }
+}
+
+/**
+ * Clips a homogeneous clip-space line segment [pnt0, pnt1] against the 6 frustum planes
+ * (-w <= x, y, z <= w) using the 4D Liang-Barsky algorithm before perspective division.
+ * Writes the clipped endpoints to clippedPoints[0..1] and returns true if visible.
+ */
+bool liangBarskyClipper(Vec4 pnt0, Vec4 pnt1, Vec4 *clippedPoints) {
+    Vec4 delta = V4Sub(pnt1, pnt0);
+
+    float p[6] = {
+        -delta.w - delta.x, // left:   x >= -w
+         delta.x - delta.w, // right:  x <=  w
+        -delta.w - delta.y, // bottom: y >= -w
+         delta.y - delta.w, // top:    y <=  w
+        -delta.w - delta.z, // near:   z >= -w
+         delta.z - delta.w, // far:    z <=  w
+    };
+
+    float q[6] = {
+        pnt0.x + pnt0.w,
+        pnt0.w - pnt0.x,
+        pnt0.y + pnt0.w,
+        pnt0.w - pnt0.y,
+        pnt0.z + pnt0.w,
+        pnt0.w - pnt0.z,
+    };
+
+    float u1 = 0.0f;
+    float u2 = 1.0f;
+    for (int i = 0; i < 6; i++) {
+        if (fabsf(p[i]) < EPSILON) {
+            if (q[i] < 0.0f) {
+                return false;
+            }
+        } else {
+            float r = q[i] / p[i];
+            if (p[i] < 0.0f) {
+                u1 = MAX(u1, r);
+            } else {
+                u2 = MIN(u2, r);
+            }
+        }
+    }
+
+    if (u1 > u2) {
+        return false;
+    }
+
+    Vec4 clippedStart = V4Add(pnt0, V4MulS(delta, u1));
+    Vec4 clippedEnd = V4Add(pnt0, V4MulS(delta, u2));
+    if (clippedStart.w <= EPSILON || clippedEnd.w <= EPSILON) {
+        return false;
+    }
+
+    clippedPoints[0] = clippedStart;
+    clippedPoints[1] = clippedEnd;
+    return true;
 }
