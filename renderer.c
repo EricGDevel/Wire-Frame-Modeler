@@ -59,17 +59,18 @@ bool IsClipPointVisible(Vec4 v) { return (v.w > 0) && (-v.w <= v.z) && (v.z <= v
 RenderSettings MakeDefaultRenderSettings(void) {
     RenderSettings settings = {};
 
-    settings.backgroundColor = (Vec4){0.10f, 0.10f, 0.13f, 1.0f};
-    settings.wireframeColor = (Vec4){0.85f, 0.90f, 1.0f, 1.0f};
-    settings.activeModelColor = (Vec4){0.35f, 0.95f, 0.65f, 1.0f};
-    settings.boundingBoxColor = (Vec4){1.0f, 0.85f, 0.20f, 1.0f};
-    settings.vertexNormalColor = (Vec4){0.25f, 0.85f, 1.0f, 1.0f};
-    settings.faceNormalColor = (Vec4){1.0f, 0.50f, 0.20f, 1.0f};
+    settings.backgroundColor = (Vec4){0.14f, 0.16f, 0.20f, 1.0f};   // Soft slate twilight
+    settings.wireframeColor = (Vec4){0.78f, 0.82f, 0.88f, 1.0f};    // Soft mist blue-gray
+    settings.activeModelColor = (Vec4){0.62f, 0.82f, 0.74f, 1.0f};  // Calming sage mint
+    settings.boundingBoxColor = (Vec4){0.90f, 0.82f, 0.62f, 1.0f};  // Muted warm sand
+    settings.vertexNormalColor = (Vec4){0.62f, 0.78f, 0.88f, 1.0f}; // Dusty powder blue
+    settings.faceNormalColor = (Vec4){0.88f, 0.68f, 0.62f, 1.0f};   // Muted terracotta rose
 
     settings.showDebugLayer = true;
     settings.showCameras = true;
     settings.showWorldAxes = false;
     settings.showStats = true;
+    settings.showBoundingBox = false;
     settings.normalLength = 0.2f;
     settings.scaleWithWindow = true;
     settings.pixelsPerUnit = 450.0f;
@@ -125,7 +126,7 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
     }
 
     DrawModelsSolid(scene, renderer);
-    DrawModelWireframes(scene, renderer);
+    DrawModelOverlays(scene, renderer);
 
     if (settings->showCameras) {
         DrawCameraPositions(scene, renderer);

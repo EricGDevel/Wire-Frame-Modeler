@@ -9,6 +9,14 @@ void Draw3DLine(Renderer *renderer, Mat4 projMat, Vec3 p1, Vec3 p2, Vec4 color);
 void DrawCentredLine(Renderer *renderer, Mat4 projMat, Vec3 centre, Vec3 direction, float len, Vec4 color);
 
 void DrawCameraPositions(Scene *scene, Renderer *renderer);
-void DrawModelWireframes(Scene *scene, Renderer *renderer);
+
+// Single-model overlay helpers
+void DrawModelWireframe(Renderer *renderer, Mat4 projMat, const Model *m, Vec4 edgeColor);
+void DrawBoundingBox(Renderer *renderer, Mat4 projMat, const Model *m);
+void DrawModelVertexNormals(Renderer *renderer, Mat4 projMat, const Model *m);
+void DrawModelFaceNormals(Renderer *renderer, Mat4 projMat, const Model *m);
+
+// Single render pass for all enabled per-model overlays (wireframe, bounding box, normals)
+void DrawModelOverlays(Scene *scene, Renderer *renderer);
 
 #endif // WIREFRAME_HEADER

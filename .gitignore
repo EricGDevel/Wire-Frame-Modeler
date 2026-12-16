@@ -8,3 +8,6 @@
 
 # For LSP config, generated using `bear -- make`
 compile_commands.json
+
+# Local project planning notes
+00_notes/

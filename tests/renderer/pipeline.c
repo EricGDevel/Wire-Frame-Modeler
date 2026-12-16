@@ -221,6 +221,92 @@ static void TestFrustumZCulling(void) {
     free(renderer.pixels);
 }
 
+static bool HasColorNearPoint(const Renderer *r, Vec2i p, Vec4 expected, int radius) {
+    for (int dy = -radius; dy <= radius; ++dy) {
+        for (int dx = -radius; dx <= radius; ++dx) {
+            int x = p.x + dx;
+            int y = p.y + dy;
+            if (x >= 0 && x < r->settings->width && y >= 0 && y < r->settings->height) {
+                if (Vec4Near(r->pixels[y * r->settings->width + x], expected)) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+static void TestBoundingBox(void) {
+    RenderSettings settings;
+    Renderer renderer = MakeTestRenderer(&settings, 240, 240);
+    settings.showWireframe = false;
+    settings.showSolid = false;
+    settings.showBoundingBox = false;
+
+    Scene scene = {};
+    AddCamera(&scene, MakeDefaultCamera()); // Position (0,0,3), target (0,0,0)
+    Model box = MakeTestTriangle(0.0f, 0.0f);
+    box.minBound = (Vec3){-0.2f, -0.2f, -0.2f};
+    box.maxBound = (Vec3){0.2f, 0.2f, 0.2f};
+    AddModel(&scene, box);
+    scene.activeModelIndex = 0;
+
+    // 1. Toggle OFF: no bounding box pixels drawn
+    RenderScene(&scene, &renderer, 0.0);
+    EXPECT_INT("BoundingBox: toggle OFF draws 0 pixels",
+               CountPixelsWithColor(&renderer, settings.boundingBoxColor), 0);
+
+    // 2. Global toggle ON (with showWireframe=false): draws cube edges
+    settings.showBoundingBox = true;
+    RenderScene(&scene, &renderer, 0.0);
+    int bboxPixels = CountPixelsWithColor(&renderer, settings.boundingBoxColor);
+    EXPECT_TRUE("BoundingBox: global toggle ON draws pixels even with wireframe OFF", bboxPixels > 0);
+
+    Mat4 mvp = getModelTransform(renderer.viewProj, &scene.models[0]);
+    Vec2i centerPx = V4toScreen(M4MulV4(mvp, V3toV4((Vec3){0.0f, 0.0f, 0.2f})), &renderer);
+    EXPECT_TRUE("BoundingBox: center of front face is empty (no face diagonals)",
+                !Vec4Near(renderer.pixels[centerPx.y * settings.width + centerPx.x], settings.boundingBoxColor));
+
+    // Check front-face and back-face edge midpoints
+    Vec3 edgeMidpoints[8] = {
+        { 0.0f,  0.2f,  0.2f}, // front top
+        { 0.0f, -0.2f,  0.2f}, // front bottom
+        {-0.2f,  0.0f,  0.2f}, // front left
+        { 0.2f,  0.0f,  0.2f}, // front right
+        { 0.0f,  0.2f, -0.2f}, // back top
+        { 0.0f, -0.2f, -0.2f}, // back bottom
+        {-0.2f,  0.0f, -0.2f}, // back left
+        { 0.2f,  0.0f, -0.2f}, // back right
+    };
+    int hitEdges = 0;
+    for (int i = 0; i < 8; ++i) {
+        Vec2i mp = V4toScreen(M4MulV4(mvp, V3toV4(edgeMidpoints[i])), &renderer);
+        if (HasColorNearPoint(&renderer, mp, settings.boundingBoxColor, 1)) {
+            hitEdges++;
+        }
+    }
+    EXPECT_INT("BoundingBox: all 8 front/back cube edge midpoints are drawn", hitEdges, 8);
+
+    // 3. Per-model toggle ON with global toggle OFF
+    settings.showBoundingBox = false;
+    scene.models[0].showBoundingBox = true;
+    RenderScene(&scene, &renderer, 0.0);
+    EXPECT_TRUE("BoundingBox: per-model toggle ON draws pixels",
+                CountPixelsWithColor(&renderer, settings.boundingBoxColor) > 0);
+
+    // 4. Hidden model draws 0 bounding box pixels even with global toggle ON
+    settings.showBoundingBox = true;
+    scene.models[0].hidden = true;
+    RenderScene(&scene, &renderer, 0.0);
+    EXPECT_INT("BoundingBox: hidden model draws 0 pixels",
+               CountPixelsWithColor(&renderer, settings.boundingBoxColor), 0);
+
+    RemoveModel(&scene, 0);
+    arrfree(scene.models);
+    arrfree(scene.cameras);
+    free(renderer.pixels);
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR);
     PrintSuiteHeader("Running Renderer, Color & Frustum Culling Unit Tests");
@@ -229,6 +315,7 @@ int main(void) {
     TestBackgroundAndWireframeColors();
     TestPerspectiveDepthForeshortening();
     TestFrustumZCulling();
+    TestBoundingBox();
 
     return TestSummary();
 }
