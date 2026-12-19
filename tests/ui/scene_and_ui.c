@@ -2,9 +2,9 @@
 
 #include <raygui.h>
 
-#include "../../scene.h"
-#include "../../renderer.h"
-#include "../../interface.h"
+#include "scene/scene.h"
+#include "renderer/renderer.h"
+#include "ui/interface.h"
 
 static void TestSceneModelManagement(void) {
     Scene scene = {};

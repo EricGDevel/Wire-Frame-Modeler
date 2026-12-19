@@ -3,9 +3,9 @@
 
 #include <raylib.h>
 
-#include "renderer.h"
-#include "scene.h"
-#include "primitives.h"
+#include "renderer/renderer.h"
+#include "scene/scene.h"
+#include "scene/primitives.h"
 
 static inline Vec4 V4FromColor(Color c) {
     return (Vec4){(float)(c).r / 255.f, (float)(c).g / 255.f, (float)(c).b / 255.f, (float)(c).a / 255.f};

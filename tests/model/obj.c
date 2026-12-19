@@ -1,5 +1,5 @@
 #include "../test_common.h"
-#include "../../model.h"
+#include "scene/model.h"
 #include <raylib.h>
 
 static bool FaceElementEq(FaceElement a, FaceElement b) { return a.v == b.v && a.vt == b.vt && a.vn == b.vn; }

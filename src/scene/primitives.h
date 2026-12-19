@@ -1,7 +1,7 @@
 #if !defined(PRIMITIVES_HEADER)
 #define PRIMITIVES_HEADER
 
-#include "model.h"
+#include "scene/model.h"
 
 
 // Models exported directly from blender using triangulized mesh

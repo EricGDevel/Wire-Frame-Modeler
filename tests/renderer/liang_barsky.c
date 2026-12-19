@@ -1,8 +1,8 @@
 #include "../test_common.h"
 
 #include <math.h>
-#include "../../renderer.h"
-#include "../../wireframe.h"
+#include "renderer/renderer.h"
+#include "renderer/wireframe.h"
 
 static bool IsClippedPointInNDCBounds(Vec4 v) {
     if (!(v.w > EPSILON)) {

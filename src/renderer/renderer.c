@@ -1,11 +1,11 @@
-#include "renderer.h"
+#include "renderer/renderer.h"
 
 #include <raylib.h>
 
-#include "math.h"
+#include "math/math.h"
 #include "stb_ds.h" // For dynamic arrays
-#include "wireframe.h"
-#include "zbuffer.h"
+#include "renderer/wireframe.h"
+#include "renderer/zbuffer.h"
 
 void plotPixel(Renderer *renderer, const int x, const int y, const Vec4 color) {
     if (0 <= x && x < renderer->settings->width && 0 <= y && y < renderer->settings->height) {

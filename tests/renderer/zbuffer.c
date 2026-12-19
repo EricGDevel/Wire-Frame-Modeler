@@ -4,9 +4,9 @@
 #include <stdlib.h>
 #include <raylib.h>
 
-#include "../../renderer.h"
-#include "../../scene.h"
-#include "../../effects.h"
+#include "renderer/renderer.h"
+#include "scene/scene.h"
+#include "renderer/effects.h"
 
 static Renderer MakeZTestRenderer(RenderSettings *settings, int width, int height) {
     *settings = MakeDefaultRenderSettings();

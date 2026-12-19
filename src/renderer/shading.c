@@ -1,4 +1,4 @@
-#include "shading.h"
+#include "renderer/shading.h"
 
 #include <math.h>
 #include "stb_ds.h" // For dynamic arrays

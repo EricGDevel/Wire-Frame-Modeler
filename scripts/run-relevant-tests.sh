@@ -15,41 +15,42 @@ for file in "$@"; do
     # Normalize leading ./ if present
     file="${file#./}"
     case "$file" in
-        Makefile|math.h|tests/test_common.h)
+        Makefile|src/math/math.h|tests/test_common.h)
             run_all=true
             ;;
-        model.h|model.c)
+        src/scene/model.h|src/scene/model.c)
             add_target test-model
             add_target test-renderer
             add_target test-ui
             ;;
-        primitives.h)
+        src/scene/primitives.h)
             add_target test-primitives
+            add_target test-pipeline
             ;;
-        scene.h|scene.c)
+        src/scene/scene.h|src/scene/scene.c)
             add_target test-ui
             add_target test-renderer
             ;;
-        interface.h|interface.c)
+        src/ui/interface.h|src/ui/interface.c)
             add_target test-ui
             ;;
-        renderer.h|renderer.c)
+        src/renderer/renderer.h|src/renderer/renderer.c)
             add_target test-renderer
             add_target test-ui
             ;;
-        wireframe.h|wireframe.c)
+        src/renderer/wireframe.h|src/renderer/wireframe.c)
             add_target test-pipeline
             add_target test-liang_barsky
             ;;
-        zbuffer.h|zbuffer.c)
+        src/renderer/zbuffer.h|src/renderer/zbuffer.c)
             add_target test-zbuffer
             add_target test-shading
             ;;
-        shading.h|shading.c)
+        src/renderer/shading.h|src/renderer/shading.c)
             add_target test-shading
             add_target test-zbuffer
             ;;
-        effects.h|effects.c)
+        src/renderer/effects.h|src/renderer/effects.c)
             add_target test-zbuffer
             ;;
         models/*.obj)
@@ -59,7 +60,7 @@ for file in "$@"; do
             test_name="$(basename "$file" .c)"
             add_target "test-${test_name}"
             ;;
-        main.c|renderer-gl.h|renderer-gl.c)
+        src/main.c|src/renderer/renderer-gl.h|src/renderer/renderer-gl.c)
             # Build-only: verified by `make` below
             ;;
         *)

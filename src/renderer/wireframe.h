@@ -1,7 +1,7 @@
 #if !defined(WIREFRAME_HEADER)
 #define WIREFRAME_HEADER
 
-#include "renderer.h"
+#include "renderer/renderer.h"
 
 void bresenham(Renderer *renderer, const Vec2i p1, const Vec2i p2, const Vec4 color);
 void DrawNDCLine(Renderer *renderer, Vec3 p1Ndc, Vec3 p2Ndc, Vec4 color);

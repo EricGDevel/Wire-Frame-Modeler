@@ -4,9 +4,9 @@
 #include <stdlib.h>
 #include <raylib.h>
 
-#include "../../renderer.h"
-#include "../../scene.h"
-#include "../../shading.h"
+#include "renderer/renderer.h"
+#include "scene/scene.h"
+#include "renderer/shading.h"
 
 static Renderer MakeShadingTestRenderer(RenderSettings *settings, int width, int height) {
     *settings = MakeDefaultRenderSettings();
