@@ -11,3 +11,7 @@ compile_commands.json
 
 # Local project planning notes
 00_notes/
+
+# Python cache files
+__pycache__/
+*.py[cod]
