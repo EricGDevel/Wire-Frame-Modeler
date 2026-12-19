@@ -356,13 +356,26 @@ static void TestFaceLookupAndWorldTransformHelpers(void) {
     EXPECT_VEC3("GetFaceNormals: nA", nA, ((Vec3){1, 0, 0}));
     EXPECT_VEC3("GetFaceNormals: nB", nB, ((Vec3){0, 1, 0}));
     EXPECT_VEC3("GetFaceNormals: nC", nC, ((Vec3){0, 0, 1}));
-    EXPECT_TRUE("GetFaceNormals: face without vn returns false", !GetFaceNormals(&m, &m.faces[1], &nA, &nB, &nC));
+
+    // Face without vn falls back to local face normal
+    Vec3 expectedFaceN = CalcFaceNormal(a, b, c);
+    EXPECT_TRUE("GetFaceNormals: face without vn falls back to face normal",
+                GetFaceNormals(&m, &m.faces[1], &nA, &nB, &nC));
+    EXPECT_VEC3("GetFaceNormals: fallback nA == face normal", nA, expectedFaceN);
+    EXPECT_VEC3("GetFaceNormals: fallback nB == face normal", nB, expectedFaceN);
+    EXPECT_VEC3("GetFaceNormals: fallback nC == face normal", nC, expectedFaceN);
+    EXPECT_TRUE("GetFaceNormals: invalid vertex face returns false", !GetFaceNormals(&m, &badFace, &nA, &nB, &nC));
 
     Vec3 wNA, wNB, wNC;
     EXPECT_TRUE("GetFaceWorldNormals: valid face returns true", GetFaceWorldNormals(&m, &m.faces[0], &wNA, &wNB, &wNC));
     EXPECT_VEC3("GetFaceWorldNormals: rotated nA (1,0,0) -> (0,0,-1)", wNA, ((Vec3){0.0f, 0.0f, -1.0f}));
     EXPECT_VEC3("GetFaceWorldNormals: rotated nB (0,1,0) -> (0,1,0)", wNB, ((Vec3){0.0f, 1.0f, 0.0f}));
     EXPECT_VEC3("GetFaceWorldNormals: rotated nC (0,0,1) -> (1,0,0)", wNC, ((Vec3){1.0f, 0.0f, 0.0f}));
+
+    Vec3 expectedWorldFaceN = CalcFaceNormal(wA, wB, wC);
+    EXPECT_TRUE("GetFaceWorldNormals: face without vn falls back to world face normal",
+                GetFaceWorldNormals(&m, &m.faces[1], &wNA, &wNB, &wNC));
+    EXPECT_VEC3("GetFaceWorldNormals: fallback wNA == world face normal", wNA, expectedWorldFaceN);
 
     // 3. Non-uniform scale on TransformFaceNormalsToWorld
     m.rotation = (Vec3){0.0f, 0.0f, 0.0f};

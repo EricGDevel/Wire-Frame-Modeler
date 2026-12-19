@@ -510,14 +510,14 @@ static void TestVertexNormalsDrawing(void) {
     EXPECT_INT("VertexNormals: hidden model draws 0 pixels",
                CountPixelsWithColor(&renderer, settings.vertexNormalColor), 0);
 
-    // 5. Model without vn safely draws 0 pixels
+    // 5. Model without vn falls back to drawing the face normal at each vertex
     RemoveModel(&scene, 0);
-    Model noVn = LoadModelFromStr("v -0.2 -0.2 0\nv 0.2 -0.2 0\nv 0 0.2 0\nf 1 2 3\n");
+    Model noVn = LoadModelFromStr("v -0.2 0.0 0.2\nv 0.2 0.0 0.2\nv 0.0 0.0 -0.2\nf 1 2 3\n");
     noVn.showVertexNormals = true;
     AddModel(&scene, noVn);
     RenderScene(&scene, &renderer, 0.0);
-    EXPECT_INT("VertexNormals: model without vn safely draws 0 pixels",
-               CountPixelsWithColor(&renderer, settings.vertexNormalColor), 0);
+    EXPECT_TRUE("VertexNormals: model without vn falls back to drawing face normals",
+                CountPixelsWithColor(&renderer, settings.vertexNormalColor) > 0);
 
     RemoveModel(&scene, 0);
     arrfree(scene.models);

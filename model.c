@@ -262,11 +262,20 @@ bool GetFaceWorldVertices(const Model *m, const TriangleFace *f, Vec3 *wA, Vec3 
     return true;
 }
 
+// Gets vertex normals for a face; defaults to the face normal if vertex normals aren't provided.
 bool GetFaceNormals(const Model *m, const TriangleFace *f, Vec3 *nA, Vec3 *nB, Vec3 *nC) {
     int aIndex = f->a.vn, bIndex = f->b.vn, cIndex = f->c.vn;
     if (aIndex == 0 || bIndex == 0 || cIndex == 0 || aIndex > m->normalCount || bIndex > m->normalCount ||
         cIndex > m->normalCount) {
-        return false;
+        Vec3 a, b, c;
+        if (!GetFaceVertices(m, f, &a, &b, &c)) {
+            return false;
+        }
+        Vec3 faceNormal = CalcFaceNormal(a, b, c);
+        *nA = faceNormal;
+        *nB = faceNormal;
+        *nC = faceNormal;
+        return true;
     }
     *nA = m->normals[aIndex - 1];
     *nB = m->normals[bIndex - 1];
