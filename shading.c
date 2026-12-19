@@ -90,8 +90,8 @@ Vec4 ShadePoint(const ShadeContext *context, Vec3 point, Vec3 normal) {
 
 // Computes one flat color for the whole triangle (a, b, c in world space) at its center.
 Vec4 ShadeFlat(const ShadeContext *context, Vec3 a, Vec3 b, Vec3 c) {
-    Vec3 n = V3Normalize(V3Cross(V3Sub(b, a), V3Sub(c, a)));
-    Vec3 center = V3DivS(V3Add(V3Add(a, b), c), 3.0f);
+    Vec3 n = CalcFaceNormal(a, b, c);
+    Vec3 center = CalcFaceCenter(a, b, c);
     return ShadePoint(context, center, n);
 }
 
