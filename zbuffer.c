@@ -308,7 +308,7 @@ void DrawModelsSolid(Scene *scene, Renderer *renderer) {
                     vC.color = ShadeGouraudVertex(&shadeContext, wC, wNC);
                 } break;
                 case SHADING_PHONG: {
-                    // TODO: worldPos and normal are already on vA/vB/vC; call ShadePhongPixel inside DrawHorizontalSpan
+                    // worldPos and normal are interpolated per pixel in DrawHorizontalSpan
                 } break;
                 case SHADING_FLAT:
                 default: {
