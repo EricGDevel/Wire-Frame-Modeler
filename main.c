@@ -147,6 +147,11 @@ int main() {
         EndDrawing();
     }
 
+    FreeScene(&scene);
+    MemFree(renderer.pixels);
+    MemFree(renderer.zBuffer);
+    MemFree(renderer.ssaaPixels);
+    MemFree(renderer.ssaaZBuffer);
     CloseWindow();
     return 0;
 }

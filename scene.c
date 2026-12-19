@@ -56,3 +56,15 @@ void RemoveLight(Scene *scene, int lightIndex) {
         arrdel(scene->lights, lightIndex);
     }
 }
+
+void FreeScene(Scene *scene) {
+    for (int i = 0; i < arrlen(scene->models); ++i) {
+        FreeModel(&scene->models[i]);
+    }
+    arrfree(scene->models);
+    arrfree(scene->cameras);
+    arrfree(scene->lights);
+    scene->activeModelIndex = 0;
+    scene->activeCameraIndex = 0;
+    scene->activeLightIndex = 0;
+}
