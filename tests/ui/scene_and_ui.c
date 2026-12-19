@@ -159,6 +159,13 @@ static void TestFocusCameraAndTransformDelta(void) {
     Vec3 forwardYawed = TransformDeltaByCamera((Vec3){0.0f, 0.0f, -1.0f}, &cam, true);
     EXPECT_VEC3("TransformDeltaByCamera forward (-Z) yawed +90 deg points along -X", forwardYawed,
                 ((Vec3){-1.0f, 0.0f, 0.0f}));
+
+    // TransformDeltaByRotation: pitched +90 deg around X turns forward (-Z) into +Y
+    Vec3 pitchedForward = TransformDeltaByRotation((Vec3){0.0f, 0.0f, -1.0f}, (Vec3){PI_F / 2.0f, 0.0f, 0.0f}, true);
+    EXPECT_VEC3("TransformDeltaByRotation forward (-Z) pitched +90 deg points along +Y", pitchedForward,
+                ((Vec3){0.0f, 1.0f, 0.0f}));
+    EXPECT_VEC3("TransformDeltaByRotation (localSpace=false) preserves world delta",
+                TransformDeltaByRotation(delta, (Vec3){PI_F / 2.0f, PI_F / 2.0f, 0.0f}, false), delta);
 }
 
 static void TestFreeScene(void) {
