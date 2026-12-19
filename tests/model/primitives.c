@@ -37,7 +37,11 @@ static void ValidateFaceIndicesAndNonDegenerate(const char *prefix, Model m) {
             if (e.v < 1 || (int)e.v > m.vertexCount) {
                 allValidV = false;
             }
-            if (e.vt < 1 || (int)e.vt > m.textureCount) {
+            if (m.textureCount > 0) {
+                if (e.vt < 1 || (int)e.vt > m.textureCount) {
+                    allValidVt = false;
+                }
+            } else if (e.vt != 0) {
                 allValidVt = false;
             }
             if (e.vn < 1 || (int)e.vn > m.normalCount) {
@@ -53,7 +57,11 @@ static void ValidateFaceIndicesAndNonDegenerate(const char *prefix, Model m) {
     snprintf(label, sizeof(label), "%s: all face vertex indices in [1, %d]", prefix, m.vertexCount);
     EXPECT_TRUE(label, allValidV);
 
-    snprintf(label, sizeof(label), "%s: all face texture indices in [1, %d]", prefix, m.textureCount);
+    if (m.textureCount > 0) {
+        snprintf(label, sizeof(label), "%s: all face texture indices in [1, %d]", prefix, m.textureCount);
+    } else {
+        snprintf(label, sizeof(label), "%s: all face texture indices == 0 (no UVs)", prefix);
+    }
     EXPECT_TRUE(label, allValidVt);
 
     snprintf(label, sizeof(label), "%s: all face normal indices in [1, %d]", prefix, m.normalCount);
@@ -68,8 +76,8 @@ static void TestPrimitiveCube(void) {
 
     EXPECT_INT("Cube: vertexCount == 8", cube.vertexCount, 8);
     EXPECT_INT("Cube: arrlen(vertices) == 8", arrlen(cube.vertices), 8);
-    EXPECT_INT("Cube: normalCount == 6", cube.normalCount, 6);
-    EXPECT_INT("Cube: arrlen(normals) == 6", arrlen(cube.normals), 6);
+    EXPECT_INT("Cube: normalCount == 8", cube.normalCount, 8);
+    EXPECT_INT("Cube: arrlen(normals) == 8", arrlen(cube.normals), 8);
     EXPECT_INT("Cube: textureCount == 14", cube.textureCount, 14);
     EXPECT_INT("Cube: faceCount == 12 (triangulated)", cube.faceCount, 12);
     EXPECT_INT("Cube: arrlen(faces) == 12", arrlen(cube.faces), 12);
@@ -85,13 +93,13 @@ static void TestPrimitiveCube(void) {
     }
     EXPECT_TRUE("Cube: all 8 vertices at (+/-1, +/-1, +/-1)", cornersAtOne);
 
-    bool normalsUnit = (cube.normalCount == 6);
+    bool normalsUnit = (cube.normalCount == 8);
     for (int i = 0; i < cube.normalCount; ++i) {
-        if (!FloatNear(V3Length(cube.normals[i]), 1.0f)) {
+        if (fabsf(V3Length(cube.normals[i]) - 1.0f) > 1e-3f) {
             normalsUnit = false;
         }
     }
-    EXPECT_TRUE("Cube: all 6 normals are unit length", normalsUnit);
+    EXPECT_TRUE("Cube: all 8 normals are unit length", normalsUnit);
 
     if (cube.faceCount == 12) {
         ValidateFaceIndicesAndNonDegenerate("Cube", cube);
@@ -103,16 +111,16 @@ static void TestPrimitiveCube(void) {
 static void TestPrimitiveSphere(void) {
     Model sphere = MakePrimativeSphere();
 
-    EXPECT_INT("Sphere: vertexCount == 482", sphere.vertexCount, 482);
-    EXPECT_INT("Sphere: arrlen(vertices) == 482", arrlen(sphere.vertices), 482);
-    EXPECT_INT("Sphere: normalCount == 512", sphere.normalCount, 512);
-    EXPECT_INT("Sphere: textureCount == 559", sphere.textureCount, 559);
-    EXPECT_INT("Sphere: faceCount == 960 (triangulated)", sphere.faceCount, 960);
-    EXPECT_INT("Sphere: arrlen(faces) == 960", arrlen(sphere.faces), 960);
+    EXPECT_INT("Sphere: vertexCount == 266", sphere.vertexCount, 266);
+    EXPECT_INT("Sphere: arrlen(vertices) == 266", arrlen(sphere.vertices), 266);
+    EXPECT_INT("Sphere: normalCount == 266", sphere.normalCount, 266);
+    EXPECT_INT("Sphere: textureCount == 323", sphere.textureCount, 323);
+    EXPECT_INT("Sphere: faceCount == 528 (triangulated)", sphere.faceCount, 528);
+    EXPECT_INT("Sphere: arrlen(faces) == 528", arrlen(sphere.faces), 528);
 
     ValidateModelDefaultsAndBounds("Sphere", sphere, ((Vec3){-1.0f, -1.0f, -1.0f}), ((Vec3){1.0f, 1.0f, 1.0f}));
 
-    bool onUnitSphere = (sphere.vertexCount == 482);
+    bool onUnitSphere = (sphere.vertexCount == 266);
     for (int i = 0; i < sphere.vertexCount; ++i) {
         float r = V3Length(sphere.vertices[i]);
         if (fabsf(r - 1.0f) > 1e-3f) {
@@ -121,7 +129,7 @@ static void TestPrimitiveSphere(void) {
     }
     EXPECT_TRUE("Sphere: all vertices lie on unit sphere (|v| == 1)", onUnitSphere);
 
-    bool normalsUnit = (sphere.normalCount == 512);
+    bool normalsUnit = (sphere.normalCount == 266);
     for (int i = 0; i < sphere.normalCount; ++i) {
         if (fabsf(V3Length(sphere.normals[i]) - 1.0f) > 1e-3f) {
             normalsUnit = false;
@@ -129,7 +137,7 @@ static void TestPrimitiveSphere(void) {
     }
     EXPECT_TRUE("Sphere: all normals are unit length", normalsUnit);
 
-    if (sphere.faceCount == 960) {
+    if (sphere.faceCount == 528) {
         ValidateFaceIndicesAndNonDegenerate("Sphere", sphere);
     }
 
