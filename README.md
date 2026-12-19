@@ -28,6 +28,34 @@ Dependencies: Xcode Command Line Tools (`clang`, `make`), `GL`
 Dependencies: [Visual Studio 2022 Build Tools](https://aka.ms/vs/17/release/vs_buildtools.exe) with clang-cl ("Individual components" -> "C++ Clang Compiler for Windows" in the installation menu) and GNU Make.
 Note that `VC_PATH` can be set in `build-windows.bat` if you choose a non-default Visual Studio installation location, or run the script through "x64 Native Tools Command Prompt for VS".
 
+## Controls
+
+Movement defaults to **Local / Facing Direction** (following the active camera or model's orientation) and can be toggled to **World Coordinates** with `G`.
+
+### Keyboard
+| Key | Action |
+| --- | --- |
+| `W` / `S` | Move forward / backward |
+| `A` / `D` | Strafe left / right |
+| `Space` / `Ctrl` | Move up / down |
+| `Up` / `Down` | Pitch up / down |
+| `Left` / `Right` | Yaw left / right |
+| `Q` / `E` | Roll counter-clockwise / clockwise |
+| `Shift` | Hold for 3× movement and rotation speed |
+| `+` / `-` (or Numpad `+/-`) | Zoom camera (FOV / ortho bounds) or scale active model |
+| `M` | Toggle controlling active Model vs. active Camera |
+| `G` | Toggle Local / Facing Direction vs. World Coordinates movement |
+| `F` | Focus active camera on active model |
+| `` ` `` (Grave) | Show / hide Controls sidebar |
+| `Tab` / `Shift+Tab` / `Escape` | Cycle or exit numeric input boxes |
+
+### Mouse (Viewport)
+| Input | Camera Mode | Model Mode (`M`) |
+| --- | --- | --- |
+| Left-drag / Middle-drag | Grab-to-pan (scene moves with cursor) | Drag model in the camera's screen plane |
+| Right-drag | FPS look (pitch clamped to prevent flipping) | Trackball-style rotation following cursor |
+| Scroll wheel | Dolly forward / backward along view axis | Pull model closer / push farther along view axis |
+
 ## Libraries
 Some of the libraries contain modifications, make sure you use the versions provided in `lib/` and not the original ones from the internet.
 
