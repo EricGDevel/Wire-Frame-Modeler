@@ -387,7 +387,7 @@ static Model LoadModel(const char *data, int dataSize) {
         }
 
         // Ignore the rest of the line
-        while ((data[i] != '\n') && (i < dataSize)) {
+        while ((i < dataSize) && (data[i] != '\n')) {
             ++i;
         }
 
