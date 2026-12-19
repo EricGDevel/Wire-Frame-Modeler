@@ -17,6 +17,7 @@ static inline Color ColorFromV4(Vec4 v) {
 }
 
 void FocusCameraOnPoint(Camera *cam, Vec3 targetPos);
+Vec3 TransformDeltaByRotation(Vec3 localDelta, Vec3 rotation, bool localSpace);
 Vec3 TransformDeltaByCamera(Vec3 localDelta, const Camera *cam, bool relativeToCamera);
 void CreateInterface(RenderSettings *settings, Scene *scene);
 
