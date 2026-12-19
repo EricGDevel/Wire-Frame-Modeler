@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include <math.h>
-#include "../math.h"
+#include "math/math.h"
 
 #define STB_DS_IMPLEMENTATION
 #include <stb_ds.h>

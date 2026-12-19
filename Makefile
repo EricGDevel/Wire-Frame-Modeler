@@ -53,17 +53,18 @@ OPT         ?= -O2
 CFLAGS      := $(STD) $(WARN) $(OPT)
 DBGFLAGS    ?= -ggdb3 -O0 -fno-omit-frame-pointer -fno-inline -DDEBUG
 
-INCLUDES    := -Ilib/include
+INCLUDES    := -Isrc -Ilib/include
 TEST_LDLIBS := $(LDFLAGS) $(LDLIBS)
 
 # Project paths and files
+SRC_DIR     := src
 BUILD_DIR   := build
 TEST_DIR    := tests
-HEADERS     := $(wildcard *.h)
+HEADERS     := $(sort $(wildcard $(SRC_DIR)/*.h $(SRC_DIR)/*/*.h))
 
-# Automatically include any .c file that has a matching .h file (e.g., model.h -> model.c)
-MODULE_SRCS := $(wildcard $(HEADERS:.h=.c))
-MODULE_OBJS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(MODULE_SRCS))
+# Automatically include all module .c files under src/ (excluding main.c)
+MODULE_SRCS := $(sort $(filter-out $(SRC_DIR)/main.c,$(wildcard $(SRC_DIR)/*.c $(SRC_DIR)/*/*.c)))
+MODULE_OBJS := $(patsubst $(SRC_DIR)/%.c,$(BUILD_DIR)/%.o,$(MODULE_SRCS))
 MAIN_OBJ    := $(BUILD_DIR)/main.o
 OBJS        := $(MAIN_OBJ) $(MODULE_OBJS)
 
@@ -85,13 +86,13 @@ $(TARGET): $(OBJS)
 	@echo "Linking $(TARGET)..."
 	$(CC) $(OBJS) $(LDFLAGS) $(LDLIBS) $(CFLAGS) -o $@
 
-# Rule for main.c (depends on all headers)
-$(MAIN_OBJ): main.c $(HEADERS)
+# Rule for src/main.c (depends on all headers)
+$(MAIN_OBJ): $(SRC_DIR)/main.c $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(CC) -c $< $(INCLUDES) $(CFLAGS) -o $@
 
-# Pattern rule: each module .c file is compiled with project headers
-$(BUILD_DIR)/%.o: %.c $(HEADERS)
+# Pattern rule: each module .c file under src/ is compiled with project headers
+$(BUILD_DIR)/%.o: $(SRC_DIR)/%.c $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(CC) -c $< $(INCLUDES) $(CFLAGS) -o $@
 

@@ -1,8 +1,8 @@
 #if !defined(SHADING_HEADER)
 #define SHADING_HEADER
 
-#include "scene.h"
-#include "math.h"
+#include "scene/scene.h"
+#include "math/math.h"
 
 // Shared lighting info for one model, created once per model before drawing its triangles.
 typedef struct ShadeContext {

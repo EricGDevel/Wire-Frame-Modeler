@@ -18,6 +18,7 @@ import sys
 
 root, cc = sys.argv[1], sys.argv[2]
 common_flags = [
+    "-Isrc",
     "-Ilib/include",
     "-std=c99",
     "-Wall",
@@ -28,17 +29,12 @@ common_flags = [
 
 entries = []
 
-# Top-level source modules (main.c + every *.c matching a *.h)
-module_srcs = []
-if os.path.isfile("main.c"):
-    module_srcs.append("main.c")
-for h in sorted(glob.glob("*.h")):
-    c = h[:-2] + ".c"
-    if os.path.isfile(c) and c not in module_srcs:
-        module_srcs.append(c)
+# Project source modules under src/
+module_srcs = sorted(glob.glob("src/*.c") + glob.glob("src/*/*.c"))
 
 for src in module_srcs:
-    out = os.path.join("build", src[:-2] + ".o")
+    rel = os.path.relpath(src, "src")
+    out = os.path.join("build", rel[:-2] + ".o")
     entries.append({
         "directory": root,
         "file": src,

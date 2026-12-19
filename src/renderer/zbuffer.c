@@ -1,10 +1,10 @@
-#include "zbuffer.h"
-#include "effects.h"
-#include "shading.h"
+#include "renderer/zbuffer.h"
+#include "renderer/effects.h"
+#include "renderer/shading.h"
 
 #include <math.h>
 #include <stddef.h>
-#include "math.h"
+#include "math/math.h"
 #include "stb_ds.h" // For dynamic arrays
 
 // Resets every pixel's stored depth to infinity before drawing a new frame.

@@ -3,10 +3,10 @@
 #include <stdlib.h>
 #include <raylib.h>
 
-#include "../../renderer.h"
-#include "../../scene.h"
-#include "../../primitives.h"
-#include "../../wireframe.h"
+#include "renderer/renderer.h"
+#include "scene/scene.h"
+#include "scene/primitives.h"
+#include "renderer/wireframe.h"
 
 // Internal renderer functions with external linkage in renderer.c
 void plotPixel(Renderer *renderer, const int x, const int y, const Vec4 color);

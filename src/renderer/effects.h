@@ -1,8 +1,8 @@
 #if !defined(EFFECTS_HEADER)
 #define EFFECTS_HEADER
 
-#include "math.h"
-#include "renderer.h"
+#include "math/math.h"
+#include "renderer/renderer.h"
 
 float NDCToWorldDepth(float zNdc, const Camera *cam);
 Vec4 fog(Renderer *renderer, int idx, Vec4 modelColor);

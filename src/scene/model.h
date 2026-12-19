@@ -1,7 +1,7 @@
 #if !defined(MODEL_HEADER)
 #define MODEL_HEADER
 
-#include "math.h"
+#include "math/math.h"
 
 // Reference numbers start at 1 according to spec
 // Set value to 0 if no reference number provided for specific field

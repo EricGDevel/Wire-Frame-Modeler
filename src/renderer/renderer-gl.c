@@ -1,10 +1,10 @@
-#include "renderer-gl.h"
+#include "renderer/renderer-gl.h"
 
 #include <assert.h>
 #include <string.h>
 #include <stb_ds.h> // For dynamic arrays
 #include <rlgl.h> // OpenGL time! :)
-#include "math.h"
+#include "math/math.h"
 
 void RendererLoadModelShader(RendererGL *renderer, ShaderType shaderType) {
     assert(shaderType < SHADER_TYPE_COUNT);

@@ -1,6 +1,6 @@
-#include "effects.h"
-#include "renderer.h"
-#include "math.h"
+#include "renderer/effects.h"
+#include "renderer/renderer.h"
+#include "math/math.h"
 #include <math.h>
 #include <stddef.h>
 

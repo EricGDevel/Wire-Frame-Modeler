@@ -3,8 +3,8 @@
 
 #include <raylib.h>
 
-#include "scene.h"
-#include "renderer.h"
+#include "scene/scene.h"
+#include "renderer/renderer.h"
 
 typedef enum {
     LOCATION_POSITION = 0,

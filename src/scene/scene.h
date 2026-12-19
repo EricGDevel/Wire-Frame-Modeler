@@ -1,8 +1,8 @@
 #if !defined(SCENE_HEADER)
 #define SCENE_HEADER
 
-#include "model.h"
-#include "math.h"
+#include "scene/model.h"
+#include "math/math.h"
 
 typedef enum {
     PTPerspective = 0,

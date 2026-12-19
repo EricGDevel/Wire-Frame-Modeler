@@ -1,10 +1,10 @@
 #include <raygui.h>
 
-#include "renderer.h"
-#include "renderer-gl.h"
-#include "model.h"
-#include "scene.h"
-#include "interface.h"
+#include "renderer/renderer.h"
+#include "renderer/renderer-gl.h"
+#include "scene/model.h"
+#include "scene/scene.h"
+#include "ui/interface.h"
 
 #define STB_DS_IMPLEMENTATION
 #include <stb_ds.h> // For dynamic arrays

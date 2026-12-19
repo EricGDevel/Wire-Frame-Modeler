@@ -1,4 +1,4 @@
-#include "model.h"
+#include "scene/model.h"
 #include "raylib.h"
 
 #include <ctype.h> // For character checking functions

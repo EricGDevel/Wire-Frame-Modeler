@@ -1,8 +1,8 @@
 #if !defined(RENDERER_HEADER)
 #define RENDERER_HEADER
 
-#include "scene.h"
-#include "math.h"
+#include "scene/scene.h"
+#include "math/math.h"
 
 typedef enum {
     RENDERING_METHOD_SOFTWARE = 0, // HW1-2

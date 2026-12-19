@@ -1,5 +1,5 @@
 #include "../test_common.h"
-#include "../../primitives.h"
+#include "scene/primitives.h"
 #include <raylib.h>
 
 static void ValidateModelDefaultsAndBounds(const char *prefix, Model m, Vec3 expectedMin, Vec3 expectedMax) {

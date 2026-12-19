@@ -1,8 +1,8 @@
-#include "wireframe.h"
+#include "renderer/wireframe.h"
 
 #include <stddef.h>
 #include <stdlib.h>
-#include "math.h"
+#include "math/math.h"
 #include "stb_ds.h" // For dynamic arrays
 
 #define CAMPLUS_FORWARD_LEN 0.6f
