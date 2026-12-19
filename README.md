@@ -62,4 +62,4 @@ A wrapper over OpenGL functions, mainly to add logging and simplify recurring pa
 * `src/ui/`
   * `interface.h` / `interface.c` - Raygui sidebar controls, color picker, file dialog, and keyboard/mouse camera & model controls.
 * `tests/` - Standalone C unit tests grouped by component (`math/`, `model/`, `renderer/`, `ui/`).
-* `scripts/` - Helper scripts for selective pre-commit tests (`run-relevant-tests.sh`), ASan/UBSan (`check-sanitizers.sh`), Valgrind (`check-valgrind.sh`), OBJ mesh optimization (`optimize-obj.sh`), `compile_commands.json` generation (`gen-compile-commands.sh`), and submission packaging (`package-submission.sh`).
+* `scripts/` - Helper scripts for selective pre-commit tests (`run-relevant-tests.sh`), ASan/UBSan (`check-sanitizers.sh`), Valgrind (`check-valgrind.sh`), OBJ mesh generation/optimization (`gen-models.sh`, `optimize-obj.sh`), `compile_commands.json` generation (`gen-compile-commands.sh`), and submission packaging (`package-submission.sh`).

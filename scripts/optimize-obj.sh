@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Optimizes an OBJ mesh for CPU/GPU rendering using headless Blender:
 # merges seam duplicates, optionally decimates, applies smooth vertex normals,
-# triangulates, and strips unused UVs/materials.
+# triangulates, keeps UVs (vt), and strips unused material (.mtl) references.
 #
 # Usage: ./scripts/optimize-obj.sh <input.obj> [ratio=1.0] [output.obj]
 #   ratio: Decimate collapse ratio in (0, 1], e.g. 0.15 keeps ~15% of faces (default: 1.0 = no decimation).
@@ -66,6 +66,7 @@ obj = bpy.context.view_layer.objects.active
 bpy.ops.object.mode_set(mode='EDIT')
 bpy.ops.mesh.select_all(action='SELECT')
 bpy.ops.mesh.remove_doubles(threshold=1e-4)
+bpy.ops.mesh.quads_convert_to_tris()
 bpy.ops.object.mode_set(mode='OBJECT')
 
 if 0.0 < ratio < 1.0:
@@ -75,6 +76,8 @@ if 0.0 < ratio < 1.0:
     dec.use_collapse_triangulate = True
     bpy.ops.object.modifier_apply(modifier=dec.name)
 
+if getattr(obj.data, "has_custom_normals", False):
+    bpy.ops.mesh.customdata_custom_splitnormals_clear()
 bpy.ops.object.shade_smooth()
 
 bpy.ops.wm.obj_export(
@@ -82,7 +85,7 @@ bpy.ops.wm.obj_export(
     export_selected_objects=True,
     export_triangulated_mesh=True,
     export_normals=True,
-    export_uv=False,
+    export_uv=True,
     export_materials=False,
     forward_axis='NEGATIVE_Z',
     up_axis='Y',
@@ -95,10 +98,11 @@ after_size="$(du -h "$output_obj" | cut -f1)"
 after_bytes="$(stat -c%s "$output_obj")"
 after_faces="$(grep -c '^f ' "$output_obj" || true)"
 after_verts="$(grep -c '^v ' "$output_obj" || true)"
+after_uvs="$(grep -c '^vt ' "$output_obj" || true)"
 after_norms="$(grep -c '^vn ' "$output_obj" || true)"
 
 echo "Optimized: $output_obj"
-echo "  Faces: $before_faces -> $after_faces triangles (v=$after_verts, vn=$after_norms)"
+echo "  Faces: $before_faces -> $after_faces triangles (v=$after_verts, vt=$after_uvs, vn=$after_norms)"
 echo "  Size:  $before_size -> $after_size"
 if (( after_bytes > 1048576 )); then
     echo "Warning: output is > 1 MB ($after_size). Try a lower ratio." >&2
