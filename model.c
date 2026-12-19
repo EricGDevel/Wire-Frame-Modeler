@@ -262,11 +262,20 @@ bool GetFaceWorldVertices(const Model *m, const TriangleFace *f, Vec3 *wA, Vec3 
     return true;
 }
 
+// Gets vertex normals for a face; defaults to the face normal if vertex normals aren't provided.
 bool GetFaceNormals(const Model *m, const TriangleFace *f, Vec3 *nA, Vec3 *nB, Vec3 *nC) {
     int aIndex = f->a.vn, bIndex = f->b.vn, cIndex = f->c.vn;
     if (aIndex == 0 || bIndex == 0 || cIndex == 0 || aIndex > m->normalCount || bIndex > m->normalCount ||
         cIndex > m->normalCount) {
-        return false;
+        Vec3 a, b, c;
+        if (!GetFaceVertices(m, f, &a, &b, &c)) {
+            return false;
+        }
+        Vec3 faceNormal = CalcFaceNormal(a, b, c);
+        *nA = faceNormal;
+        *nB = faceNormal;
+        *nC = faceNormal;
+        return true;
     }
     *nA = m->normals[aIndex - 1];
     *nB = m->normals[bIndex - 1];
@@ -275,10 +284,17 @@ bool GetFaceNormals(const Model *m, const TriangleFace *f, Vec3 *nA, Vec3 *nB, V
 }
 
 void TransformFaceNormalsToWorld(const Model *m, Vec3 nA, Vec3 nB, Vec3 nC, Vec3 *wNA, Vec3 *wNB, Vec3 *wNC) {
+    // Guard against zero scale components to avoid division by zero / NaN normals
+    Vec3 safeScale = {
+        (fabsf(m->scale.x) > EPSILON) ? m->scale.x : 1.0f,
+        (fabsf(m->scale.y) > EPSILON) ? m->scale.y : 1.0f,
+        (fabsf(m->scale.z) > EPSILON) ? m->scale.z : 1.0f,
+    };
+
     // Scale vectors to world size
-    nA = V3Div(nA, m->scale);
-    nB = V3Div(nB, m->scale);
-    nC = V3Div(nC, m->scale);
+    nA = V3Div(nA, safeScale);
+    nB = V3Div(nB, safeScale);
+    nC = V3Div(nC, safeScale);
 
     // Rotate normals by model rotation
     Mat3 modelRotationMatrix = GetRotationM3(m->rotation);
@@ -371,7 +387,7 @@ static Model LoadModel(const char *data, int dataSize) {
         }
 
         // Ignore the rest of the line
-        while ((data[i] != '\n') && (i < dataSize)) {
+        while ((i < dataSize) && (data[i] != '\n')) {
             ++i;
         }
 

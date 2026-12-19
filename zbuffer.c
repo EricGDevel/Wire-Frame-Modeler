@@ -295,10 +295,7 @@ void DrawModelsSolid(Scene *scene, Renderer *renderer) {
             TransformFaceToWorld(m, a, b, c, &wA, &wB, &wC);
 
             Vec3 wNA, wNB, wNC;
-            if (!GetFaceWorldNormals(m, f, &wNA, &wNB, &wNC)) {
-                // Fall back to using face normal
-                wNA = wNB = wNC = CalcFaceNormal(wA, wB, wC);
-            }
+            GetFaceWorldNormals(m, f, &wNA, &wNB, &wNC);
 
             ShadeVertex vA = {.clipPos = aClip, .worldPos = wA, .normal = wNA};
             ShadeVertex vB = {.clipPos = bClip, .worldPos = wB, .normal = wNB};
@@ -311,7 +308,7 @@ void DrawModelsSolid(Scene *scene, Renderer *renderer) {
                     vC.color = ShadeGouraudVertex(&shadeContext, wC, wNC);
                 } break;
                 case SHADING_PHONG: {
-                    // TODO: worldPos and normal are already on vA/vB/vC; call ShadePhongPixel inside DrawHorizontalSpan
+                    // worldPos and normal are interpolated per pixel in DrawHorizontalSpan
                 } break;
                 case SHADING_FLAT:
                 default: {

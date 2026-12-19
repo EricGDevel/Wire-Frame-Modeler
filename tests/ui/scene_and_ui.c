@@ -161,6 +161,22 @@ static void TestFocusCameraAndTransformDelta(void) {
                 ((Vec3){-1.0f, 0.0f, 0.0f}));
 }
 
+static void TestFreeScene(void) {
+    Scene scene = {};
+    AddModel(&scene, MakePrimativeCube());
+    AddCamera(&scene, MakeDefaultCamera());
+    AddLight(&scene, MakeDefaultLight(LIGHT_POINT));
+    scene.activeModelIndex = 1;
+    scene.activeCameraIndex = 1;
+    scene.activeLightIndex = 1;
+
+    FreeScene(&scene);
+    EXPECT_TRUE("FreeScene frees models array", scene.models == NULL);
+    EXPECT_TRUE("FreeScene frees cameras array", scene.cameras == NULL);
+    EXPECT_TRUE("FreeScene frees lights array", scene.lights == NULL);
+    EXPECT_INT("FreeScene resets activeModelIndex", scene.activeModelIndex, 0);
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR);
     PrintSuiteHeader("Running Scene, RenderSettings & UI Helper Unit Tests");
@@ -170,6 +186,7 @@ int main(void) {
     TestSceneLightManagement();
     TestColorConversions();
     TestFocusCameraAndTransformDelta();
+    TestFreeScene();
 
     return TestSummary();
 }
