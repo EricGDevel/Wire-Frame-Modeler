@@ -387,6 +387,13 @@ static void TestFaceLookupAndWorldTransformHelpers(void) {
     EXPECT_VEC3("TransformFaceNormalsToWorld: nB stays (0,1,0)", wNB, ((Vec3){0.0f, 1.0f, 0.0f}));
     EXPECT_VEC3("TransformFaceNormalsToWorld: nC stays (0,0,1)", wNC, ((Vec3){0.0f, 0.0f, 1.0f}));
 
+    // Zero scale component should stay finite (no NaN/Inf)
+    m.scale = (Vec3){0.0f, 1.0f, 1.0f};
+    TransformFaceNormalsToWorld(&m, (Vec3){1.0f, 0.0f, 0.0f}, (Vec3){0.0f, 1.0f, 0.0f}, (Vec3){0.0f, 0.0f, 1.0f}, &wNA,
+                                &wNB, &wNC);
+    EXPECT_TRUE("TransformFaceNormalsToWorld: zero scale produces finite normal",
+                isfinite(wNA.x) && isfinite(wNA.y) && isfinite(wNA.z));
+
     // 4. GetFaceTextures
     Vec2 tA, tB, tC;
     EXPECT_TRUE("GetFaceTextures: valid face returns true", GetFaceTextures(&m, &m.faces[0], &tA, &tB, &tC));
