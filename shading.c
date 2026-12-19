@@ -80,12 +80,8 @@ Vec4 ShadePoint(const ShadeContext *context, Vec3 point, Vec3 normal) {
         }
     }
 
-    return (Vec4){
-        CLAMP(color.r, 0.0f, 1.0f),
-        CLAMP(color.g, 0.0f, 1.0f),
-        CLAMP(color.b, 0.0f, 1.0f),
-        1.0f,
-    };
+    Vec3 clamped = V3Clamp(color, 0.0f, 1.0f);
+    return (Vec4){clamped.r, clamped.g, clamped.b, 1.0f};
 }
 
 // Computes one flat color for the whole triangle (a, b, c in world space) at its center.

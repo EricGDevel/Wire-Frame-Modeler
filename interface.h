@@ -12,6 +12,7 @@ static inline Vec4 V4FromColor(Color c) {
 }
 
 static inline Color ColorFromV4(Vec4 v) {
+    v = V4Clamp(v, 0.0f, 1.0f);
     return (Color){(int)(v.r * 255.f), (int)(v.g * 255.f), (int)(v.b * 255.f), (int)(v.a * 255.f)};
 }
 

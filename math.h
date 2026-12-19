@@ -267,6 +267,15 @@ static Vec2 V2Div(Vec2 v1, Vec2 v2) { return (Vec2){v1.x / v2.x, v1.y / v2.y}; }
 
 static bool V2Eq(Vec2 v1, Vec2 v2) { return ((v1.x == v2.x) && (v1.y == v2.y)); }
 
+static Vec2 V2Clamp(Vec2 v, float min, float max) {
+    Vec2 result;
+
+    result.x = CLAMP(v.x, min, max);
+    result.y = CLAMP(v.y, min, max);
+
+    return result;
+}
+
 static Vec2 V2Lerp(Vec2 a, float t, Vec2 b) { return V2Add(V2MulS(a, (1.f - t)), V2MulS(b, t)); }
 
 static float V2Dot(Vec2 v1, Vec2 v2) {
@@ -302,6 +311,16 @@ static Vec3 V3Mul(Vec3 v1, Vec3 v2) { return (Vec3){v1.x * v2.x, v1.y * v2.y, v1
 static Vec3 V3Div(Vec3 v1, Vec3 v2) { return (Vec3){v1.x / v2.x, v1.y / v2.y, v1.z / v2.z}; }
 
 static bool V3Eq(Vec3 v1, Vec3 v2) { return v1.x == v2.x && v1.y == v2.y && v1.z == v2.z; }
+
+static Vec3 V3Clamp(Vec3 v, float min, float max) {
+    Vec3 result;
+
+    result.x = CLAMP(v.x, min, max);
+    result.y = CLAMP(v.y, min, max);
+    result.z = CLAMP(v.z, min, max);
+
+    return result;
+}
 
 static Vec3 V3Lerp(Vec3 a, float t, Vec3 b) { return V3Add(V3MulS(a, (1.f - t)), V3MulS(b, t)); }
 
@@ -348,6 +367,17 @@ static Vec4 V4Mul(Vec4 v1, Vec4 v2) { return (Vec4){v1.x * v2.x, v1.y * v2.y, v1
 static Vec4 V4Div(Vec4 v1, Vec4 v2) { return (Vec4){v1.x / v2.x, v1.y / v2.y, v1.z / v2.z, v1.w / v2.w}; }
 
 static bool V4Eq(Vec4 v1, Vec4 v2) { return ((v1.x == v2.x) && (v1.y == v2.y) && (v1.z == v2.z) && (v1.w == v2.w)); }
+
+static Vec4 V4Clamp(Vec4 v, float min, float max) {
+    Vec4 result;
+
+    result.x = CLAMP(v.x, min, max);
+    result.y = CLAMP(v.y, min, max);
+    result.z = CLAMP(v.z, min, max);
+    result.w = CLAMP(v.w, min, max);
+
+    return result;
+}
 
 static Vec4 V4Lerp(Vec4 a, float t, Vec4 b) { return V4Add(V4MulS(a, (1.f - t)), V4MulS(b, t)); }
 
@@ -638,7 +668,7 @@ static Mat3 M3RotateV(Vec3 source, Vec3 dest) {
     float len_s = V3Length(source), len_d = V3Length(dest);
 
     // a*b = |A||B|cos(theta) => theta = arccos((a * b)/(|A||B|))
-    float theta = acosf(dot / (len_s * len_d));
+    float theta = acosf(CLAMP(dot / (len_s * len_d), -1.0f, 1.0f));
 
     return M3Rotate(theta, axis);
 }
