@@ -50,7 +50,7 @@ Vec4 ShadePoint(const ShadeContext *context, Vec3 point, Vec3 normal) {
         // Default headlight so models are clearly visible even before lights are added
         Vec3 defaultLightDir = V3Normalize((Vec3){0.4f, 0.7f, 0.8f});
         float ndotl = MAX(0.0f, V3Dot(n, defaultLightDir));
-        Vec3 shaded = V3MulS(model->material.diffuseColor, 0.25f + 0.75f * ndotl);
+        Vec3 shaded = V3MulS(model->material.diffuseColor, LERP(0.25f, ndotl, 1.0f));
         color = V3Add(color, shaded);
     } else {
         for (int i = 0; i < lightCount; ++i) {
@@ -80,18 +80,14 @@ Vec4 ShadePoint(const ShadeContext *context, Vec3 point, Vec3 normal) {
         }
     }
 
-    return (Vec4){
-        CLAMP(color.r, 0.0f, 1.0f),
-        CLAMP(color.g, 0.0f, 1.0f),
-        CLAMP(color.b, 0.0f, 1.0f),
-        1.0f,
-    };
+    Vec3 clamped = V3Clamp(color, 0.0f, 1.0f);
+    return (Vec4){clamped.r, clamped.g, clamped.b, 1.0f};
 }
 
 // Computes one flat color for the whole triangle (a, b, c in world space) at its center.
 Vec4 ShadeFlat(const ShadeContext *context, Vec3 a, Vec3 b, Vec3 c) {
-    Vec3 n = V3Normalize(V3Cross(V3Sub(b, a), V3Sub(c, a)));
-    Vec3 center = V3DivS(V3Add(V3Add(a, b), c), 3.0f);
+    Vec3 n = CalcFaceNormal(a, b, c);
+    Vec3 center = CalcFaceCenter(a, b, c);
     return ShadePoint(context, center, n);
 }
 

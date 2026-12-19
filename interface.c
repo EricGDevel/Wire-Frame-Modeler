@@ -1348,8 +1348,8 @@ static void DrawColorPickerPopup(UiContext *ui) {
     int padding = GuiGetStyle(COLORPICKER, HUEBAR_PADDING) + GuiGetStyle(COLORPICKER, HUEBAR_WIDTH);
     int size = 100;
     int extraH = (val4 != NULL) ? padding : 0;
-    int x = MIN(MAX(0, *ui->colorPickerX - size / 2), ui->settings->width - size - padding);
-    int y = MIN(MAX(0, *ui->colorPickerY - size / 2), ui->settings->height - size - extraH);
+    int x = CLAMP(*ui->colorPickerX - size / 2, 0, ui->settings->width - size - padding);
+    int y = CLAMP(*ui->colorPickerY - size / 2, 0, ui->settings->height - size - extraH);
     Rectangle rect = (Rectangle){x, y, size, size};
     Rectangle bounds = (Rectangle){x, y, size + padding, size + extraH};
 

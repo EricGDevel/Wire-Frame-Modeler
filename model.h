@@ -80,6 +80,7 @@ bool GetFaceVertices(const Model *m, const TriangleFace *f, Vec3 *a, Vec3 *b, Ve
 void TransformFaceToWorld(const Model *m, Vec3 a, Vec3 b, Vec3 c, Vec3 *wA, Vec3 *wB, Vec3 *wC);
 bool GetFaceWorldVertices(const Model *m, const TriangleFace *f, Vec3 *wA, Vec3 *wB, Vec3 *wC);
 
+// Gets vertex normals for a face; defaults to the face normal if vertex normals aren't provided.
 bool GetFaceNormals(const Model *m, const TriangleFace *f, Vec3 *nA, Vec3 *nB, Vec3 *nC);
 void TransformFaceNormalsToWorld(const Model *m, Vec3 nA, Vec3 nB, Vec3 nC, Vec3 *wNA, Vec3 *wNB, Vec3 *wNC);
 bool GetFaceWorldNormals(const Model *m, const TriangleFace *f, Vec3 *wNA, Vec3 *wNB, Vec3 *wNC);

@@ -36,6 +36,10 @@ static void TestVec3EqAndLerp(void) {
     EXPECT_VEC3("V3Lerp t=1", V3Lerp(a, 1.0f, c), c);
     EXPECT_VEC3("V3Lerp t=0.5", V3Lerp((Vec3){0.0f, 2.0f, 4.0f}, 0.5f, (Vec3){10.0f, -2.0f, 8.0f}),
                 ((Vec3){5.0f, 0.0f, 6.0f}));
+
+    EXPECT_VEC2("V2Clamp", V2Clamp((Vec2){-0.5f, 1.5f}, 0.0f, 1.0f), ((Vec2){0.0f, 1.0f}));
+    EXPECT_VEC3("V3Clamp", V3Clamp((Vec3){-1.0f, 0.5f, 2.5f}, 0.0f, 1.0f), ((Vec3){0.0f, 0.5f, 1.0f}));
+    EXPECT_VEC4("V4Clamp", V4Clamp((Vec4){-2.0f, 0.25f, 1.0f, 3.0f}, 0.0f, 1.0f), ((Vec4){0.0f, 0.25f, 1.0f, 1.0f}));
 }
 
 static void TestVec3GeometricOps(void) {

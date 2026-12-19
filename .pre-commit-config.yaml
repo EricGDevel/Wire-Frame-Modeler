@@ -38,9 +38,9 @@ repos:
   - repo: local
     hooks:
       - id: make-build-and-test
-        name: make && make test
-        entry: bash -c 'make && make test'
-        language: system
-        files: (\.[ch]|Makefile)$
+        name: make && relevant tests
+        entry: scripts/run-relevant-tests.sh
+        language: script
+        files: (\.[ch]|Makefile|models/.*\.obj)$
         exclude: ^lib/
-        pass_filenames: false
+        require_serial: true

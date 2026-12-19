@@ -59,5 +59,6 @@ void AddCamera(Scene *scene, Camera camera);
 void RemoveCamera(Scene *scene, int cameraIndex);
 void AddLight(Scene *scene, LightSource light);
 void RemoveLight(Scene *scene, int lightIndex);
+void FreeScene(Scene *scene);
 
 #endif // SCENE_HEADER

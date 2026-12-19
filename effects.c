@@ -13,15 +13,16 @@ float NDCToWorldDepth(float zNdc, const Camera *cam) {
 
     float zNear = cam->zNear;
     float zFar = cam->zFar;
+    float t = (zNdc + 1.0f) * 0.5f;
     if (cam->pType == PTOrthographic) {
-        return 0.5f * ((zFar - zNear) * zNdc + (zFar + zNear));
+        return LERP(zNear, t, zFar);
     }
 
-    float denom = zFar * (1.0f - zNdc) + zNear * (1.0f + zNdc);
+    float denom = LERP(zFar, t, zNear);
     if (fabsf(denom) < EPSILON) {
         return zFar;
     }
-    return (2.0f * zNear * zFar) / denom;
+    return (zNear * zFar) / denom;
 }
 
 // Blends modelColor toward fogColor based on linear camera distance in [fogNear, fogFar] when enableFog is on.
@@ -32,14 +33,8 @@ Vec4 fog(Renderer *renderer, int idx, Vec4 modelColor) {
     }
 
     float depth = NDCToWorldDepth(renderer->zBuffer[idx], renderer->activeCamera);
-    float t;
-    if (depth <= settings->fogNear) {
-        t = 0.0f;
-    } else if (depth >= settings->fogFar) {
-        t = 1.0f;
-    } else {
-        t = (depth - settings->fogNear) / (settings->fogFar - settings->fogNear);
-    }
+    float range = CLAMP(settings->fogFar - settings->fogNear, EPSILON, INFINITY);
+    float t = CLAMP((depth - settings->fogNear) / range, 0.0f, 1.0f);
 
     Vec4 blended = V4Lerp(modelColor, t, settings->fogColor);
     blended.a = modelColor.a;
