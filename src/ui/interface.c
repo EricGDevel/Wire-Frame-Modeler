@@ -473,6 +473,8 @@ static void ApplyTranslationDelta(Vec3 *targetPos, Vec3 targetRot, Camera *activ
 static void ApplyRotationDelta(Vec3 *targetRot, Camera *activeCam, bool controlActiveModel, Vec3 localDelta) {
     *targetRot = V3Add(*targetRot, localDelta);
     if (!controlActiveModel && activeCam != NULL) {
+        const float maxPitch = (PI * 0.5f) - 0.01f;
+        activeCam->rotation.x = CLAMP(activeCam->rotation.x, -maxPitch, maxPitch);
         SyncCameraVectorsFromRotation(activeCam);
     }
 }
@@ -607,23 +609,50 @@ static void HandleSceneInput(UiContext *ui) {
         }
     }
 
-    // Mouse viewport controls (outside UI panel)
+    // Mouse viewport controls (outside UI panel; active drags continue smoothly if cursor crosses panel)
+    static bool viewportDragging = false;
     bool mouseInUi = (*ui->showInterface) && CheckCollisionPointRec(GetMousePosition(), ui->uiRect);
     bool mouseInToggle = CheckCollisionPointRec(GetMousePosition(), ui->toggleRect);
-    if (!mouseInUi && !mouseInToggle) {
+    bool overViewport = !mouseInUi && !mouseInToggle;
+
+    bool panBtnDown = IsMouseButtonDown(MOUSE_BUTTON_LEFT) || IsMouseButtonDown(MOUSE_BUTTON_MIDDLE);
+    bool rotBtnDown = IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
+    bool anyDragDown = panBtnDown || rotBtnDown;
+
+    if (!anyDragDown) {
+        viewportDragging = false;
+    } else if (overViewport &&
+               (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE) ||
+                IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))) {
+        viewportDragging = true;
+    }
+
+    if (viewportDragging) {
         Vector2 mouseDelta = GetMouseDelta();
-        if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) && (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f)) {
-            Vec3 dragMove = {mouseDelta.x * 0.01f * stepScale, -mouseDelta.y * 0.01f * stepScale, 0.0f};
-            ApplyTranslationDelta(targetPos, *targetRot, activeCam, controlMod, dragMove, relCam);
+        Vec3 camRot = activeCam ? activeCam->rotation : (Vec3){0};
+        if (panBtnDown && (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f)) {
+            const float panSens = 0.008f * stepScale;
+            // Camera mode: grab-to-pan (scene follows cursor); Model mode: model follows cursor in screen plane
+            Vec3 dragMove = controlMod ? (Vec3){mouseDelta.x * panSens, -mouseDelta.y * panSens, 0.0f}
+                                       : (Vec3){-mouseDelta.x * panSens, mouseDelta.y * panSens, 0.0f};
+            ApplyTranslationDelta(targetPos, camRot, activeCam, controlMod, dragMove, relCam);
         }
-        if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT) && (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f)) {
-            Vec3 dragRot = {-mouseDelta.y * 0.01f, -mouseDelta.x * 0.01f, 0.0f};
+        if (rotBtnDown && (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f)) {
+            const float rotSens = 0.005f;
+            // Camera mode: FPS look; Model mode: trackball-style rotation (front of model follows cursor)
+            Vec3 dragRot = controlMod ? (Vec3){mouseDelta.y * rotSens, mouseDelta.x * rotSens, 0.0f}
+                                      : (Vec3){-mouseDelta.y * rotSens, -mouseDelta.x * rotSens, 0.0f};
             ApplyRotationDelta(targetRot, activeCam, controlMod, dragRot);
         }
+    }
+
+    if (overViewport) {
         float wheel = GetMouseWheelMove();
         if (wheel != 0.0f) {
-            Vec3 wheelMove = {0.0f, 0.0f, -wheel * 0.25f * stepScale};
-            ApplyTranslationDelta(targetPos, *targetRot, activeCam, controlMod, wheelMove, relCam);
+            Vec3 camRot = activeCam ? activeCam->rotation : (Vec3){0};
+            // Scroll up zooms/moves closer in both camera and model modes
+            float dz = controlMod ? (wheel * 0.25f * stepScale) : (-wheel * 0.25f * stepScale);
+            ApplyTranslationDelta(targetPos, camRot, activeCam, controlMod, (Vec3){0.0f, 0.0f, dz}, relCam);
         }
     }
 
