@@ -13,15 +13,16 @@ float NDCToWorldDepth(float zNdc, const Camera *cam) {
 
     float zNear = cam->zNear;
     float zFar = cam->zFar;
+    float t = (zNdc + 1.0f) * 0.5f;
     if (cam->pType == PTOrthographic) {
-        return 0.5f * ((zFar - zNear) * zNdc + (zFar + zNear));
+        return LERP(zNear, t, zFar);
     }
 
-    float denom = zFar * (1.0f - zNdc) + zNear * (1.0f + zNdc);
+    float denom = LERP(zFar, t, zNear);
     if (fabsf(denom) < EPSILON) {
         return zFar;
     }
-    return (2.0f * zNear * zFar) / denom;
+    return (zNear * zFar) / denom;
 }
 
 // Blends modelColor toward fogColor based on linear camera distance in [fogNear, fogFar] when enableFog is on.

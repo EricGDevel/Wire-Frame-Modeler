@@ -50,7 +50,7 @@ Vec4 ShadePoint(const ShadeContext *context, Vec3 point, Vec3 normal) {
         // Default headlight so models are clearly visible even before lights are added
         Vec3 defaultLightDir = V3Normalize((Vec3){0.4f, 0.7f, 0.8f});
         float ndotl = MAX(0.0f, V3Dot(n, defaultLightDir));
-        Vec3 shaded = V3MulS(model->material.diffuseColor, 0.25f + 0.75f * ndotl);
+        Vec3 shaded = V3MulS(model->material.diffuseColor, LERP(0.25f, ndotl, 1.0f));
         color = V3Add(color, shaded);
     } else {
         for (int i = 0; i < lightCount; ++i) {

@@ -276,8 +276,8 @@ bool liangBarskyClipper(Vec4 pnt0, Vec4 pnt1, Vec4 *clippedPoints) {
         return false;
     }
 
-    Vec4 clippedStart = V4Add(pnt0, V4MulS(delta, u1));
-    Vec4 clippedEnd = V4Add(pnt0, V4MulS(delta, u2));
+    Vec4 clippedStart = V4Lerp(pnt0, u1, pnt1);
+    Vec4 clippedEnd = V4Lerp(pnt0, u2, pnt1);
     if (clippedStart.w <= EPSILON || clippedEnd.w <= EPSILON) {
         return false;
     }
