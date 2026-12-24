@@ -1,6 +1,7 @@
 #include "renderer/renderer.h"
 
 #include <raylib.h>
+#include <stdlib.h>
 
 #include "math/math.h"
 #include "stb_ds.h" // For dynamic arrays
@@ -32,6 +33,23 @@ Mat4 getCameraTransform(const Camera *cam, Renderer *renderer, Mat4 modelTransfo
     return M4MulM4(getCameraViewProj(cam, renderer), modelTransform);
 }
 
+bool readyBuffersSSAA(Renderer *renderer, unsigned int factor){
+    if(renderer == NULL){return false;}
+    
+    if(renderer->ssaaHeight != renderer->settings->height * factor || renderer->ssaaWidth != renderer->settings->width * factor){
+        //reallocate and update fields
+        renderer->ssaaHeight = renderer->settings->height * factor;
+        renderer->ssaaWidth = renderer->settings->width * factor;
+        size_t pixelCountSSAA = renderer->ssaaHeight * renderer->ssaaWidth;
+        Vec4 *ssaaPixels = MemRealloc(renderer->ssaaPixels, pixelCountSSAA * sizeof(Vec4));
+        if(ssaaPixels == NULL){return false;}
+        renderer->ssaaPixels = ssaaPixels;
+        float *ssaaZBuffer = MemRealloc(renderer->ssaaZBuffer, sizeof(float));
+        if(ssaaZBuffer == NULL){return false;}
+        renderer->ssaaZBuffer = ssaaZBuffer;
+    }
+    return true;
+}
 /**
  * Projects a homogeneous clip-space vertex into screen space (x, y in pixels, z in NDC [-1, 1]).
  *
@@ -144,7 +162,34 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
         renderer->activeCamera = &scene->cameras[scene->activeCameraIndex];
         renderer->viewProj = getCameraViewProj(renderer->activeCamera, renderer);
     }
-
+    int ssaaFactor = CLAMP(settings->ssaaFactor, 2, 4);
+    bool useSSAA = settings->enableSSAA && settings->showSolid && (renderer->zBuffer != NULL) && MIN(settings->width, settings->height) > 0;
+    if(useSSAA && readyBuffersSSAA(renderer, ssaaFactor)){
+        //store in local pointers
+        Vec4 *origPixels = renderer->pixels;
+        float *origZBuffer = renderer->zBuffer;
+        int origWidth = settings->width;
+        int origHeight = settings->height;
+        float origPixelsPerUnit = settings->pixelsPerUnit;
+        // replace with ssaa for easier calling of existing functions
+        renderer->pixels = renderer->ssaaPixels;
+        renderer->zBuffer = renderer->ssaaZBuffer;
+        renderer->settings->width = renderer->ssaaWidth;
+        renderer->settings->height = renderer->ssaaHeight;
+        if(!settings->scaleWithWindow){
+            renderer->settings->pixelsPerUnit = origPixelsPerUnit * ssaaFactor;
+        }
+        //render supersampled
+        int pixelCount = renderer->ssaaWidth * renderer->ssaaHeight;
+        for (int i = 0; i < pixelCount; ++i) {
+            renderer->pixels[i] = settings->backgroundColor;
+        }
+        ZBufferClear(renderer);
+        DrawModelsSolid(scene, renderer);
+        //restore original parameters
+        
+        // downsample
+    }
     DrawModelsSolid(scene, renderer);
     DrawModelOverlays(scene, renderer);
 
