@@ -78,7 +78,6 @@ RenderSettings MakeDefaultRenderSettings(void) {
 
     settings.showDebugLayer = true;
     settings.showCameras = true;
-    settings.showWorldAxes = false;
     settings.showStats = true;
     settings.showBoundingBox = false;
     settings.normalLength = 0.5f;

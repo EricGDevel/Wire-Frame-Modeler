@@ -1155,7 +1155,6 @@ static void DrawOverlaysSection(UiContext *ui) {
     { // Scene overlays row
         float left = (float)(ui->uiLeft + m);
         DrawCheckItem(ui, &left, ui->uiTop, "Cameras", &settings->showCameras);
-        DrawCheckItem(ui, &left, ui->uiTop, "Axes", &settings->showWorldAxes);
         DrawCheckItem(ui, &left, ui->uiTop, "Stats", &settings->showStats);
         DrawCheckItem(ui, &left, ui->uiTop, "Wireframe", &settings->showWireframe);
         DrawCheckItem(ui, &left, ui->uiTop, "All BBox", &settings->showBoundingBox);
