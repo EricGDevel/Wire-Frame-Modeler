@@ -1441,7 +1441,15 @@ static const char *sphere_obj = "# Blender 5.3.0\n"
                                 "f 256/310/256 3/7/3 4/18/4\n"
                                 "f 253/313/253 2/12/2 264/20/264\n";
 
-static inline Model MakePrimativeSphere() { return LoadModelFromStr(sphere_obj); }
-static inline Model MakePrimativeCube() { return LoadModelFromStr(cube_obj); }
+static inline Model MakePrimativeSphere() {
+    Model m = LoadModelFromStr(sphere_obj);
+    FormatModelName("Sphere", m.name, (int)sizeof(m.name));
+    return m;
+}
+static inline Model MakePrimativeCube() {
+    Model m = LoadModelFromStr(cube_obj);
+    FormatModelName("Cube", m.name, (int)sizeof(m.name));
+    return m;
+}
 
 #endif // PRIMITIVES_HEADER

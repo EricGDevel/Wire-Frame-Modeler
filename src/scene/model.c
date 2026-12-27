@@ -2,6 +2,7 @@
 #include "raylib.h"
 
 #include <ctype.h> // For character checking functions
+#include <stdio.h> // For snprintf
 #include <string.h> // For strlen, strncmp
 #include "stb_ds.h" // For dynamic arrays
 
@@ -358,6 +359,65 @@ static bool HasKeywordPrefix(const char *data, int i, int dataSize, const char *
     return (i + kwLen == dataSize) || iswhitespace(data[i + kwLen]) || data[i + kwLen] == '\n';
 }
 
+Material MakeDefaultMaterial(void) {
+    return (Material){
+        .ambientColor = {0.22f, 0.23f, 0.26f},
+        .emissiveColor = {0.0f, 0.0f, 0.0f},
+        .diffuseColor = {0.76f, 0.78f, 0.80f},
+        .specularColor = {0.55f, 0.57f, 0.60f},
+        .shininess = 32.0f,
+    };
+}
+
+void FormatModelName(const char *path, char *out, int outCap) {
+    if (out == NULL || outCap <= 0) {
+        return;
+    }
+    if (path == NULL || path[0] == '\0') {
+        snprintf(out, (size_t)outCap, "Model");
+        return;
+    }
+
+    // Extract basename after last '/' or '\'
+    const char *base = path;
+    for (const char *p = path; *p != '\0'; ++p) {
+        if (*p == '/' || *p == '\\') {
+            base = p + 1;
+        }
+    }
+
+    // Strip trailing ".obj" (case-insensitive)
+    size_t len = strlen(base);
+    if (len >= 4 && tolower((unsigned char)base[len - 4]) == '.' && tolower((unsigned char)base[len - 3]) == 'o' &&
+        tolower((unsigned char)base[len - 2]) == 'b' && tolower((unsigned char)base[len - 1]) == 'j') {
+        len -= 4;
+    }
+
+    // Copy into out converting '_' / '-' to spaces and applying Title Case
+    int pos = 0;
+    bool newWord = true;
+    for (size_t i = 0; i < len && pos < outCap - 1; ++i) {
+        unsigned char c = (unsigned char)base[i];
+        if (c == '_' || c == '-' || isspace(c)) {
+            if (pos > 0 && out[pos - 1] != ' ') {
+                out[pos++] = ' ';
+            }
+            newWord = true;
+        } else {
+            out[pos++] = (char)(newWord ? toupper(c) : tolower(c));
+            newWord = false;
+        }
+    }
+    while (pos > 0 && out[pos - 1] == ' ') {
+        --pos;
+    }
+    out[pos] = '\0';
+
+    if (pos == 0) {
+        snprintf(out, (size_t)outCap, "Model");
+    }
+}
+
 static Model LoadModel(const char *data, int dataSize) {
     Model model = {};
 
@@ -472,18 +532,13 @@ static Model LoadModel(const char *data, int dataSize) {
     model.normalCount = arrlen(model.normals);
     model.faceCount = arrlen(model.faces);
 
+    snprintf(model.name, sizeof(model.name), "Model");
     model.hidden = false;
     model.showBoundingBox = false;
     model.showVertexNormals = false;
     model.showFaceNormals = false;
     model.shadingMode = SHADING_FLAT;
-    model.material = (Material){
-        .ambientColor = {0.22f, 0.23f, 0.26f},
-        .emissiveColor = {0.0f, 0.0f, 0.0f},
-        .diffuseColor = {0.76f, 0.78f, 0.80f},
-        .specularColor = {0.55f, 0.57f, 0.60f},
-        .shininess = 32.0f,
-    };
+    model.material = MakeDefaultMaterial();
     model.modelTransform = CalcModelTransform(&model);
 
     return model;
@@ -501,6 +556,7 @@ Model LoadModelFromObjFile(const char *filename) {
     }
 
     Model model = LoadModel((const char *)data, dataSize);
+    FormatModelName(filename, model.name, (int)sizeof(model.name));
 
     UnloadFileData(data);
     return model;
