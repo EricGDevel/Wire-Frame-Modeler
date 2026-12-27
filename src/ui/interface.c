@@ -1035,8 +1035,12 @@ static void DrawCameraControlsSection(UiContext *ui) {
         { // Position
             float left = (float)(ui->uiLeft + m);
             DrawRowLabel(ui, &left, ui->uiTop, 80, "position: ");
+            Vec3 prevPos = activeCamera->Position;
             BOX_VEC3(ui, &activeCamera->Position, &left, ui->uiTop, "Camera Position X", "Camera Position Y",
                      "Camera Position Z");
+            if (!V3Eq(prevPos, activeCamera->Position)) {
+                FocusCameraOnPoint(activeCamera, activeCamera->target);
+            }
             ui->uiTop += rowHeight;
         }
         { // Rotation
@@ -1053,8 +1057,12 @@ static void DrawCameraControlsSection(UiContext *ui) {
         { // Target
             float left = (float)(ui->uiLeft + m);
             DrawRowLabel(ui, &left, ui->uiTop, 80, "target: ");
+            Vec3 prevTarget = activeCamera->target;
             BOX_VEC3(ui, &activeCamera->target, &left, ui->uiTop, "Camera Target X", "Camera Target Y",
                      "Camera Target Z");
+            if (!V3Eq(prevTarget, activeCamera->target)) {
+                FocusCameraOnPoint(activeCamera, activeCamera->target);
+            }
             ui->uiTop += rowHeight;
         }
         { // Up vector
@@ -1079,6 +1087,8 @@ static void DrawCameraControlsSection(UiContext *ui) {
 
             BOX_FLOAT_CLAMP0(ui, &activeCamera->zNear, &left, ui->uiTop, "Near clipping plane (zNear)");
             BOX_FLOAT_CLAMP0(ui, &activeCamera->zFar, &left, ui->uiTop, "Far clipping plane (zFar)");
+            activeCamera->zNear = MAX(activeCamera->zNear, 0.01f);
+            activeCamera->zFar = MAX(activeCamera->zFar, activeCamera->zNear + 0.01f);
             ui->uiTop += rowHeight;
         }
         { // FoV (Perspective) or L/R/B/T (Orthographic)
@@ -1086,6 +1096,7 @@ static void DrawCameraControlsSection(UiContext *ui) {
             if (activeCamera->pType == PTPerspective) {
                 DrawRowLabel(ui, &left, ui->uiTop, 80, "fov (rad): ");
                 BOX_FLOAT_CLAMP0(ui, &activeCamera->fov, &left, ui->uiTop, "Field of View in radians");
+                activeCamera->fov = CLAMP(activeCamera->fov, 0.05f, PI - 0.05f);
             } else {
                 DrawRowLabel(ui, &left, ui->uiTop, 80, "L/R/B/T: ");
                 BOX_FLOAT(ui, &activeCamera->left, &left, ui->uiTop, "Ortho Left");
@@ -1399,12 +1410,12 @@ static void DrawColorPickerPopup(UiContext *ui) {
     static float hue = 0.f;
     Vec3 curRgb = (val4 != NULL) ? val4->rgb : *val3;
     Vector3 hsv = ConvertRGBtoHSV((Vector3){curRgb.r, curRgb.g, curRgb.b});
-    GuiColorPanelHSV(rect, NULL, &hsv);
     if (hsv.y > 0.f && hsv.z > 0.f) {
-        hue = hsv.y;
+        hue = hsv.x;
     } else {
-        hsv.y = hue;
+        hsv.x = hue;
     }
+    GuiColorPanelHSV(rect, NULL, &hsv);
 
     Rectangle rectHue = {(float)rect.x + rect.width + GuiGetStyle(COLORPICKER, HUEBAR_PADDING), (float)rect.y,
                          (float)GuiGetStyle(COLORPICKER, HUEBAR_WIDTH), (float)rect.height};
