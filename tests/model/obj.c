@@ -394,6 +394,14 @@ static void TestFaceLookupAndWorldTransformHelpers(void) {
     EXPECT_TRUE("TransformFaceNormalsToWorld: zero scale produces finite normal",
                 isfinite(wNA.x) && isfinite(wNA.y) && isfinite(wNA.z));
 
+    // Negative scale (reflection across X) should flip the X normal component
+    m.scale = (Vec3){-1.0f, 1.0f, 1.0f};
+    TransformFaceNormalsToWorld(&m, V3Normalize((Vec3){1.0f, 1.0f, 0.0f}), (Vec3){0.0f, 1.0f, 0.0f},
+                                (Vec3){0.0f, 0.0f, 1.0f}, &wNA, &wNB, &wNC);
+    EXPECT_VEC3("TransformFaceNormalsToWorld: negative X scale mirrors diag normal", wNA,
+                V3Normalize((Vec3){-1.0f, 1.0f, 0.0f}));
+    EXPECT_VEC3("TransformFaceNormalsToWorld: negative X scale keeps Y normal", wNB, ((Vec3){0.0f, 1.0f, 0.0f}));
+
     // 4. GetFaceTextures
     Vec2 tA, tB, tC;
     EXPECT_TRUE("GetFaceTextures: valid face returns true", GetFaceTextures(&m, &m.faces[0], &tA, &tB, &tC));
@@ -431,6 +439,61 @@ static void TestModelScaleTransform(void) {
                 ((Vec3){5.0f, 0.0f, -2.0f}));
 }
 
+static void TestObjBoundsAndNegativeIndices(void) {
+    // 1. Trailing whitespace, bare 'v', and truncated 'f 1/' at EOF (no trailing newline)
+    Model eof1 = LoadModelFromStr("v 0 0 0\n   ");
+    EXPECT_INT("EOF trailing whitespace: vertexCount == 1", eof1.vertexCount, 1);
+    FreeModel(&eof1);
+
+    Model eof2 = LoadModelFromStr("v");
+    EXPECT_INT("EOF bare 'v': vertexCount == 0", eof2.vertexCount, 0);
+    EXPECT_VEC3("Empty model minBound == (0,0,0)", eof2.minBound, ((Vec3){0.0f, 0.0f, 0.0f}));
+    EXPECT_VEC3("Empty model maxBound == (0,0,0)", eof2.maxBound, ((Vec3){0.0f, 0.0f, 0.0f}));
+    FreeModel(&eof2);
+
+    Model eof3 = LoadModelFromStr("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1/ 2/ 3/");
+    EXPECT_INT("EOF truncated face 'f 1/ 2/ 3/': faceCount == 1", eof3.faceCount, 1);
+    FreeModel(&eof3);
+
+    // 2. Tokens starting with vn/vt without whitespace must not parse as normals/textures
+    Model bogus = LoadModelFromStr("vnx 1 2 3\nvt2 0.5 0.5\n");
+    EXPECT_INT("Bogus 'vnx' ignored: normalCount == 0", bogus.normalCount, 0);
+    EXPECT_INT("Bogus 'vt2' ignored: textureCount == 0", bogus.textureCount, 0);
+    FreeModel(&bogus);
+
+    // 3. Negative relative OBJ indices (-3, -2, -1 resolve to 1, 2, 3)
+    const char *negObj = "v 0 0 0\n"
+                         "v 1 0 0\n"
+                         "v 0 1 0\n"
+                         "vt 0.1 0.2\n"
+                         "vt 0.3 0.4\n"
+                         "vt 0.5 0.6\n"
+                         "vn 0 0 1\n"
+                         "f -3/-3/-1 -2/-2/-1 -1/-1/-1\n";
+    Model neg = LoadModelFromStr(negObj);
+    EXPECT_INT("Negative OBJ indices: faceCount == 1", neg.faceCount, 1);
+    if (neg.faceCount == 1) {
+        EXPECT_FACE_ELEM("Negative OBJ indices: face.a == (1,1,1)", neg.faces[0].a, ((FaceElement){1, 1, 1}));
+        EXPECT_FACE_ELEM("Negative OBJ indices: face.b == (2,2,1)", neg.faces[0].b, ((FaceElement){2, 2, 1}));
+        EXPECT_FACE_ELEM("Negative OBJ indices: face.c == (3,3,1)", neg.faces[0].c, ((FaceElement){3, 3, 1}));
+    }
+
+    // 4. Out-of-bounds negative index manually placed in TriangleFace is rejected safely
+    TriangleFace badFace = {
+        .a = {(unsigned int)-1, (unsigned int)-1, (unsigned int)-1}, .b = {1, 1, 1}, .c = {2, 2, 1}};
+    Vec3 va, vb, vc;
+    Vec2 ta, tb, tc;
+    EXPECT_TRUE("GetFaceVertices rejects negative index", !GetFaceVertices(&neg, &badFace, &va, &vb, &vc));
+    EXPECT_TRUE("GetFaceTextures rejects negative index", !GetFaceTextures(&neg, &badFace, &ta, &tb, &tc));
+    FreeModel(&neg);
+
+    // 5. Missing file returns empty valid model cleanly
+    Model missing = LoadModelFromObjFile("models/__nonexistent_file__.obj");
+    EXPECT_INT("Missing OBJ file: vertexCount == 0", missing.vertexCount, 0);
+    EXPECT_INT("Missing OBJ file: faceCount == 0", missing.faceCount, 0);
+    FreeModel(&missing);
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR); // Silence expected OBJ loader warnings during edge-case tests
     PrintSuiteHeader("Running Model & OBJ Loader Unit Tests");
@@ -450,6 +513,7 @@ int main(void) {
     TestCalcFaceCenter();
     TestFaceLookupAndWorldTransformHelpers();
     TestModelScaleTransform();
+    TestObjBoundsAndNegativeIndices();
 
     return TestSummary();
 }

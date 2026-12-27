@@ -258,7 +258,7 @@ bool liangBarskyClipper(Vec4 pnt0, Vec4 pnt1, Vec4 *clippedPoints) {
     float u1 = 0.0f;
     float u2 = 1.0f;
     for (int i = 0; i < 6; i++) {
-        if (fabsf(p[i]) < EPSILON) {
+        if (IS_ZERO(p[i])) {
             if (q[i] < 0.0f) {
                 return false;
             }

@@ -50,8 +50,8 @@ static void TestMat3BasicElementwise(void) {
 }
 
 static void TestMat3MulAndTranspose(void) {
-    Mat3 zero = M3DiagS(0.0f);
-    Mat3 identity = M3DiagS(1.0f);
+    Mat3 zero = MAT3_ZERO;
+    Mat3 identity = MAT3_IDENTITY;
     Mat3 a = {
         .r0 = {1.0f, 2.0f, 3.0f},
         .r1 = {4.0f, 5.0f, 6.0f},
@@ -106,8 +106,8 @@ static void TestMat3MulAndTranspose(void) {
 }
 
 static void TestMat3DetAndInverse(void) {
-    Mat3 zero = M3DiagS(0.0f);
-    Mat3 identity = M3DiagS(1.0f);
+    Mat3 zero = MAT3_ZERO;
+    Mat3 identity = MAT3_IDENTITY;
 
     EXPECT_FLOAT("M3Det(Identity) == 1", M3Det(identity), 1.0f);
     EXPECT_FLOAT("M3Det(Diag(2, 3, -4)) == -24", M3Det(M3Diag(2.0f, 3.0f, -4.0f)), -24.0f);
@@ -188,7 +188,16 @@ static void TestMat3Rotations(void) {
     Vec3 arbitraryDst = V3Normalize((Vec3){-2.0f, 4.0f, 1.0f});
     Mat3 rotArb = M3RotateV(arbitrarySrc, arbitraryDst);
     EXPECT_VEC3("M3RotateV arbitrary unit vectors", M3MulV3(rotArb, arbitrarySrc), arbitraryDst);
-    EXPECT_MAT3("M3RotateV is orthogonal (R^T * R == I)", M3MulM3(M3Transpose(rotArb), rotArb), M3DiagS(1.0f));
+    EXPECT_MAT3("M3RotateV is orthogonal (R^T * R == I)", M3MulM3(M3Transpose(rotArb), rotArb), MAT3_IDENTITY);
+
+    // Edge cases: zero-length vector stays finite; antiparallel vector rotates 180 deg
+    Mat3 rotZero = M3RotateV((Vec3){0.0f, 0.0f, 0.0f}, xAxis);
+    EXPECT_TRUE("M3RotateV zero vector stays finite",
+                isfinite(rotZero.s00) && isfinite(rotZero.s11) && isfinite(rotZero.s22));
+
+    Mat3 rotAnti = M3RotateV(xAxis, V3Neg(xAxis));
+    EXPECT_VEC3("M3RotateV antiparallel (1,0,0) -> (-1,0,0)", M3MulV3(rotAnti, xAxis), V3Neg(xAxis));
+    EXPECT_FLOAT("M3Det(M3RotateV antiparallel) == 1", M3Det(rotAnti), 1.0f);
 }
 
 int main(void) {

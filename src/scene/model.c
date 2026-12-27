@@ -2,6 +2,7 @@
 #include "raylib.h"
 
 #include <ctype.h> // For character checking functions
+#include <string.h> // For strlen, strncmp
 #include "stb_ds.h" // For dynamic arrays
 
 
@@ -9,7 +10,7 @@
 // Provided helper functions
 //
 
-static inline bool iswhitespace(char c) { return (isspace(c) && c != '\n'); }
+static inline bool iswhitespace(char c) { return (isspace((unsigned char)c) && c != '\n'); }
 
 static int ParseNextInt(const char *str, int *start, int len) {
     int sign = 1;
@@ -151,27 +152,46 @@ static Vec3 ParseNextVec3(const char *str, int *start, int len) {
 // Helper functions end
 
 
-static FaceElement ParseNextFaceElement(const char *str, int *start, int len) {
+// Converts a 1-based OBJ index (positive or negative relative to count) into a 1-based index, or 0 if invalid.
+static unsigned int ResolveObjIndex(int raw, int count) {
+    if (raw > 0) {
+        return (unsigned int)raw;
+    }
+    if (raw < 0) {
+        int resolved = count + 1 + raw;
+        return (resolved >= 1 && resolved <= count) ? (unsigned int)resolved : 0;
+    }
+    return 0;
+}
+
+static FaceElement ParseNextFaceElement(const char *str, int *start, int len, int vCount, int vtCount, int vnCount) {
     FaceElement e = {.v = 0, .vt = 0, .vn = 0};
     int i = *start;
 
-    e.v = ParseNextInt(str, &i, len);
-    if (str[i] != '/') {
-        // End of element
-        goto cleanup;
-    }
-    // assert(str[i] == '/');
-    i++;
-
-    // If vt is missing (x//z), then it will read a empty int
-    e.vt = ParseNextInt(str, &i, len);
-    if (str[i] != '/') {
+    e.v = ResolveObjIndex(ParseNextInt(str, &i, len), vCount);
+    if (i >= len || str[i] != '/') {
         // End of element
         goto cleanup;
     }
     i++;
 
-    e.vn = ParseNextInt(str, &i, len);
+    // If vt is missing (x//z or x/), do not skip past whitespace into the next face element
+    if (i >= len || iswhitespace(str[i]) || str[i] == '\n') {
+        goto cleanup;
+    }
+    if (str[i] != '/') {
+        e.vt = ResolveObjIndex(ParseNextInt(str, &i, len), vtCount);
+    }
+    if (i >= len || str[i] != '/') {
+        // End of element
+        goto cleanup;
+    }
+    i++;
+
+    if (i >= len || iswhitespace(str[i]) || str[i] == '\n') {
+        goto cleanup;
+    }
+    e.vn = ResolveObjIndex(ParseNextInt(str, &i, len), vnCount);
 
 cleanup:
     *start = i;
@@ -179,7 +199,8 @@ cleanup:
 }
 
 // Parses a face line (triangles, quads, or convex n-gons) and fan-triangulates it into model->faces.
-static void ParseFaceIntoTriangles(const char *str, int *start, int len, TriangleFace **faces) {
+static void ParseFaceIntoTriangles(const char *str, int *start, int len, int vCount, int vtCount, int vnCount,
+                                   TriangleFace **faces) {
     FaceElement elems[64];
     int count = 0;
     int i = *start;
@@ -192,7 +213,7 @@ static void ParseFaceIntoTriangles(const char *str, int *start, int len, Triangl
             break;
         }
         int prev = i;
-        FaceElement e = ParseNextFaceElement(str, &i, len);
+        FaceElement e = ParseNextFaceElement(str, &i, len, vCount, vtCount, vnCount);
         if (i == prev || e.v == 0) {
             break;
         }
@@ -235,8 +256,8 @@ Vec3 CalcFaceNormal(Vec3 a, Vec3 b, Vec3 c) {
 Vec3 CalcFaceCenter(Vec3 a, Vec3 b, Vec3 c) { return V3DivS(V3Add(V3Add(a, b), c), 3.0f); }
 
 bool GetFaceVertices(const Model *m, const TriangleFace *f, Vec3 *a, Vec3 *b, Vec3 *c) {
-    int aIndex = f->a.v, bIndex = f->b.v, cIndex = f->c.v;
-    if (aIndex == 0 || bIndex == 0 || cIndex == 0 || aIndex > m->vertexCount || bIndex > m->vertexCount ||
+    int aIndex = (int)f->a.v, bIndex = (int)f->b.v, cIndex = (int)f->c.v;
+    if (aIndex <= 0 || bIndex <= 0 || cIndex <= 0 || aIndex > m->vertexCount || bIndex > m->vertexCount ||
         cIndex > m->vertexCount) {
         return false;
     }
@@ -264,8 +285,8 @@ bool GetFaceWorldVertices(const Model *m, const TriangleFace *f, Vec3 *wA, Vec3 
 
 // Gets vertex normals for a face; defaults to the face normal if vertex normals aren't provided.
 bool GetFaceNormals(const Model *m, const TriangleFace *f, Vec3 *nA, Vec3 *nB, Vec3 *nC) {
-    int aIndex = f->a.vn, bIndex = f->b.vn, cIndex = f->c.vn;
-    if (aIndex == 0 || bIndex == 0 || cIndex == 0 || aIndex > m->normalCount || bIndex > m->normalCount ||
+    int aIndex = (int)f->a.vn, bIndex = (int)f->b.vn, cIndex = (int)f->c.vn;
+    if (aIndex <= 0 || bIndex <= 0 || cIndex <= 0 || aIndex > m->normalCount || bIndex > m->normalCount ||
         cIndex > m->normalCount) {
         Vec3 a, b, c;
         if (!GetFaceVertices(m, f, &a, &b, &c)) {
@@ -284,8 +305,12 @@ bool GetFaceNormals(const Model *m, const TriangleFace *f, Vec3 *nA, Vec3 *nB, V
 }
 
 void TransformFaceNormalsToWorld(const Model *m, Vec3 nA, Vec3 nB, Vec3 nC, Vec3 *wNA, Vec3 *wNB, Vec3 *wNC) {
-    // Guard against zero scale components to avoid division by zero / NaN normals
-    Vec3 safeScale = V3Clamp(m->scale, EPSILON, INFINITY);
+    // Guard against zero scale components while preserving sign (for reflections)
+    Vec3 safeScale = {
+        copysignf(MAX(fabsf(m->scale.x), EPSILON), m->scale.x),
+        copysignf(MAX(fabsf(m->scale.y), EPSILON), m->scale.y),
+        copysignf(MAX(fabsf(m->scale.z), EPSILON), m->scale.z),
+    };
 
     // Scale vectors to world size
     nA = V3Div(nA, safeScale);
@@ -314,8 +339,8 @@ bool GetFaceWorldNormals(const Model *m, const TriangleFace *f, Vec3 *wNA, Vec3 
 }
 
 bool GetFaceTextures(const Model *m, const TriangleFace *f, Vec2 *tA, Vec2 *tB, Vec2 *tC) {
-    int aIndex = f->a.vt, bIndex = f->b.vt, cIndex = f->c.vt;
-    if (aIndex == 0 || bIndex == 0 || cIndex == 0 || aIndex > m->textureCount || bIndex > m->textureCount ||
+    int aIndex = (int)f->a.vt, bIndex = (int)f->b.vt, cIndex = (int)f->c.vt;
+    if (aIndex <= 0 || bIndex <= 0 || cIndex <= 0 || aIndex > m->textureCount || bIndex > m->textureCount ||
         cIndex > m->textureCount) {
         return false;
     }
@@ -325,38 +350,76 @@ bool GetFaceTextures(const Model *m, const TriangleFace *f, Vec2 *tA, Vec2 *tB, 
     return true;
 }
 
+static bool HasKeywordPrefix(const char *data, int i, int dataSize, const char *keyword) {
+    int kwLen = (int)strlen(keyword);
+    if (i + kwLen > dataSize || strncmp(data + i, keyword, (size_t)kwLen) != 0) {
+        return false;
+    }
+    return (i + kwLen == dataSize) || iswhitespace(data[i + kwLen]) || data[i + kwLen] == '\n';
+}
+
 static Model LoadModel(const char *data, int dataSize) {
     Model model = {};
 
     Vec3 minBound = (Vec3){INFINITY, INFINITY, INFINITY}, maxBound = (Vec3){-INFINITY, -INFINITY, -INFINITY};
     int lineIndex = 0;
-    for (int i = 0; i < dataSize; ++i) {
-        // Skip whitespace
-        while (iswhitespace(data[i]) && i < dataSize) {
+    for (int i = 0; data != NULL && i < dataSize; ++i) {
+        // Skip leading horizontal whitespace
+        while (i < dataSize && iswhitespace(data[i])) {
             ++i;
+        }
+        if (i >= dataSize) {
+            break;
         }
 
         // Parsed using the following specification:
         // https://www.martinreddy.net/gfx/3d/OBJ.spec
         switch (data[i]) {
+            case '\n':
             case '#': {
-                // OBJ comment, ignore line
+                // Blank line or OBJ comment, ignore line
+            } break;
+
+            case 'o':
+            case 'g':
+            case 's': {
+                // Harmless object/group/smoothing directives
+                if (i + 1 < dataSize && !iswhitespace(data[i + 1]) && data[i + 1] != '\n') {
+                    TraceLog(
+                        LOG_WARNING,
+                        "%d: OBJ Loader: Unhandled character '%c' when parsing a line, skipping the rest of the line",
+                        lineIndex, data[i]);
+                }
+            } break;
+
+            case 'm':
+            case 'u': {
+                // Silently ignore mtllib / usemtl directives
+                if (!HasKeywordPrefix(data, i, dataSize, "mtllib") && !HasKeywordPrefix(data, i, dataSize, "usemtl")) {
+                    TraceLog(
+                        LOG_WARNING,
+                        "%d: OBJ Loader: Unhandled character '%c' when parsing a line, skipping the rest of the line",
+                        lineIndex, data[i]);
+                }
             } break;
 
             case 'v': {
                 ++i;
+                if (i >= dataSize) {
+                    break;
+                }
                 if (iswhitespace(data[i])) {
                     // Geometric Vertex
                     Vec3 v = ParseNextVec3(data, &i, dataSize);
                     updateBoundsVectors(&v, &minBound, &maxBound);
                     arrput(model.vertices, v);
-                } else if (data[i] == 'n') {
+                } else if (data[i] == 'n' && i + 1 < dataSize && iswhitespace(data[i + 1])) {
                     // Vertex Normal
                     ++i;
                     Vec3 normal = ParseNextVec3(data, &i, dataSize);
                     arrput(model.normals, normal);
-                } else if (data[i] == 't') {
-                    // Vertex tetures
+                } else if (data[i] == 't' && i + 1 < dataSize && iswhitespace(data[i + 1])) {
+                    // Vertex Texture
                     ++i;
                     Vec2 texture = ParseNextVec2(data, &i, dataSize);
                     arrput(model.textures, texture);
@@ -371,7 +434,10 @@ static Model LoadModel(const char *data, int dataSize) {
 
             case 'f': {
                 ++i;
-                ParseFaceIntoTriangles(data, &i, dataSize, &model.faces);
+                if (i < dataSize && iswhitespace(data[i])) {
+                    ParseFaceIntoTriangles(data, &i, dataSize, (int)arrlen(model.vertices), (int)arrlen(model.textures),
+                                           (int)arrlen(model.normals), &model.faces);
+                }
                 break;
             }
 
@@ -388,6 +454,11 @@ static Model LoadModel(const char *data, int dataSize) {
         }
 
         lineIndex += 1;
+    }
+
+    if (arrlen(model.vertices) == 0) {
+        minBound = (Vec3){0.0f, 0.0f, 0.0f};
+        maxBound = (Vec3){0.0f, 0.0f, 0.0f};
     }
 
     model.position = (Vec3){0, 0, 0};
@@ -418,15 +489,20 @@ static Model LoadModel(const char *data, int dataSize) {
     return model;
 }
 
-Model LoadModelFromStr(const char *str) { return LoadModel(str, strlen(str)); }
+Model LoadModelFromStr(const char *str) {
+    return (str != NULL) ? LoadModel(str, (int)strlen(str)) : LoadModel(NULL, 0);
+}
 
 Model LoadModelFromObjFile(const char *filename) {
-    int dataSize = -1;
-    const char *data = (char *)LoadFileData(filename, &dataSize);
+    int dataSize = 0;
+    unsigned char *data = LoadFileData(filename, &dataSize);
+    if (data == NULL || dataSize <= 0) {
+        return LoadModel(NULL, 0);
+    }
 
-    Model model = LoadModel(data, dataSize);
+    Model model = LoadModel((const char *)data, dataSize);
 
-    UnloadFileData((unsigned char *)data);
+    UnloadFileData(data);
     return model;
 }
 

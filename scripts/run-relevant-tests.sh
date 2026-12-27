@@ -88,7 +88,7 @@ if [[ -n "${targets[test-model]:-}" ]]; then
     unset 'targets[test-obj]' 'targets[test-primitives]'
 fi
 if [[ -n "${targets[test-math]:-}" ]]; then
-    unset 'targets[test-mat3]' 'targets[test-mat4]' 'targets[test-vec3]'
+    unset 'targets[test-mat2]' 'targets[test-mat3]' 'targets[test-mat4]' 'targets[test-vec3]'
 fi
 if [[ -n "${targets[test-ui]:-}" ]]; then
     unset 'targets[test-scene_and_ui]'

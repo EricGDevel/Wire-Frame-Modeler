@@ -85,7 +85,7 @@ static int ClipTriangleNearPlane(ShadeVertex a, ShadeVertex b, ShadeVertex c, Sh
         }
         if (currInside != nextInside) {
             float diff = distCurr - distNext;
-            if (fabsf(diff) > EPSILON) {
+            if (!IS_ZERO(diff)) {
                 float t = distCurr / diff;
                 out[count++] = LerpShadeVertex(curr, t, next);
             }
@@ -119,7 +119,7 @@ static void DrawHorizontalSpan(Renderer *renderer, const ShadeContext *shadeCont
     }
 
     float dx = right.screenPos.x - left.screenPos.x;
-    float zStep = (dx > 1e-6f) ? ((right.screenPos.z - left.screenPos.z) / dx) : 0.0f;
+    float zStep = !IS_ZERO(dx) ? ((right.screenPos.z - left.screenPos.z) / dx) : 0.0f;
     float z = left.screenPos.z + (((float)xStart + 0.5f) - left.screenPos.x) * zStep;
     int rowOffset = y * width;
 
@@ -127,14 +127,14 @@ static void DrawHorizontalSpan(Renderer *renderer, const ShadeContext *shadeCont
         Vec4 color = left.color;
         switch (shadeContext->model->shadingMode) {
             case SHADING_GOURAUD: {
-                float t = (dx > EPSILON) ? (((float)x + 0.5f - left.screenPos.x) / dx) : 0.0f;
+                float t = !IS_ZERO(dx) ? (((float)x + 0.5f - left.screenPos.x) / dx) : 0.0f;
                 color = V4Lerp(left.color, t, right.color);
             } break;
             case SHADING_PHONG: {
                 if (z < -1.0f || z > 1.0f || z >= renderer->zBuffer[rowOffset + x]) {
                     continue;
                 }
-                float t = (dx > EPSILON) ? (((float)x + 0.5f - left.screenPos.x) / dx) : 0.0f;
+                float t = !IS_ZERO(dx) ? (((float)x + 0.5f - left.screenPos.x) / dx) : 0.0f;
                 ShadeVertex pixel = LerpShadeVertex(left, t, right);
                 color = ShadePhongPixel(shadeContext, pixel.worldPos, pixel.normal);
             } break;
@@ -159,7 +159,7 @@ static void DrawTriangleZ(Renderer *renderer, const ShadeContext *shadeContext, 
         if (signedArea <= 0.0f) {
             return;
         }
-    } else if (fabsf(signedArea) < 1e-6f) {
+    } else if (IS_ZERO(signedArea)) {
         return;
     }
 
@@ -181,7 +181,7 @@ static void DrawTriangleZ(Renderer *renderer, const ShadeContext *shadeContext, 
     }
 
     float totalHeight = v2.screenPos.y - v0.screenPos.y;
-    if (totalHeight < 1e-6f) {
+    if (IS_ZERO(totalHeight)) {
         return;
     }
 
@@ -208,13 +208,13 @@ static void DrawTriangleZ(Renderer *renderer, const ShadeContext *shadeContext, 
 
         ShadeVertex shortEdge;
         if (rowY < v1.screenPos.y) {
-            if (topHeight < 1e-6f) {
+            if (IS_ZERO(topHeight)) {
                 continue;
             }
             float tShort = (rowY - v0.screenPos.y) / topHeight;
             shortEdge = LerpShadeVertex(v0, tShort, v1);
         } else {
-            if (bottomHeight < 1e-6f) {
+            if (IS_ZERO(bottomHeight)) {
                 continue;
             }
             float tShort = (rowY - v1.screenPos.y) / bottomHeight;
@@ -253,7 +253,7 @@ void VisualizeZBuffer(Renderer *renderer) {
         if (!isfinite(z)) {
             renderer->pixels[i] = (Vec4){0.0f, 0.0f, 0.0f, 1.0f};
         } else {
-            float t = (range > 1e-5f) ? ((z - minZ) / range) : ((z + 1.0f) * 0.5f);
+            float t = !IS_ZERO(range) ? ((z - minZ) / range) : ((z + 1.0f) * 0.5f);
             float brightness = 1.0f - CLAMP(t, 0.0f, 1.0f);
             renderer->pixels[i] = (Vec4){brightness, brightness, brightness, 1.0f};
         }

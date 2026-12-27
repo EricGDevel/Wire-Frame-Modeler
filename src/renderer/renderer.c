@@ -17,7 +17,7 @@ void plotPixel(Renderer *renderer, const int x, const int y, const Vec4 color) {
 Mat4 getCameraViewProj(const Camera *cam, const Renderer *renderer) {
     (void)renderer;
     Mat4 lookAtMat = M4LookAt(cam->Position, cam->target, cam->up);
-    Mat4 p = M4DiagS(1);
+    Mat4 p = MAT4_IDENTITY;
     if (cam->pType == PTOrthographic) {
         p = M4Orthographic(cam->left, cam->right, cam->bottom, cam->top, cam->zNear, cam->zFar);
     } else if (cam->pType == PTPerspective) {
@@ -64,7 +64,7 @@ Vec2i V4toScreen(Vec4 v, const Renderer *r) {
     return (Vec2i){(int)screen.x, (int)screen.y};
 }
 
-bool IsClipPointVisible(Vec4 v) { return (v.w > 0) && (-v.w <= v.z) && (v.z <= v.w); }
+bool IsClipPointVisible(Vec4 v) { return (v.w > EPSILON) && (-v.w <= v.z) && (v.z <= v.w); }
 
 RenderSettings MakeDefaultRenderSettings(void) {
     RenderSettings settings = {};
