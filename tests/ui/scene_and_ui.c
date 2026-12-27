@@ -20,17 +20,31 @@ static void TestSceneModelManagement(void) {
     AddModel(&scene, m1);
     AddModel(&scene, m2);
     EXPECT_INT("AddModel: count == 3", arrlen(scene.models), 3);
+    EXPECT_TRUE("AddModel: first Cube named 'Cube'", strcmp(scene.models[0].name, "Cube") == 0);
+    EXPECT_TRUE("AddModel: second Cube named 'Cube (2)'", strcmp(scene.models[1].name, "Cube (2)") == 0);
+    EXPECT_TRUE("AddModel: third Cube named 'Cube (3)'", strcmp(scene.models[2].name, "Cube (3)") == 0);
+
+    // FormatModelName extracts Title Case basename without .obj suffix
+    char formatted[64] = {0};
+    FormatModelName("/path/to/my_cool-monkey.OBJ", formatted, sizeof(formatted));
+    EXPECT_TRUE("FormatModelName: Title Case basename without .obj", strcmp(formatted, "My Cool Monkey") == 0);
+    FormatModelName("models/monkey.obj", formatted, sizeof(formatted));
+    EXPECT_TRUE("FormatModelName: monkey.obj -> Monkey", strcmp(formatted, "Monkey") == 0);
 
     // Out-of-bounds removals should be ignored safely
     RemoveModel(&scene, -1);
     RemoveModel(&scene, 99);
     EXPECT_INT("RemoveModel out-of-bounds ignored", arrlen(scene.models), 3);
 
-    // Remove middle model (m1)
+    // Remove middle model (m1: 'Cube (2)'), adding another Cube reuses 'Cube (2)'
     RemoveModel(&scene, 1);
     EXPECT_INT("RemoveModel middle: count == 2", arrlen(scene.models), 2);
     EXPECT_VEC3("RemoveModel middle: models[0] is m0", scene.models[0].position, ((Vec3){1.0f, 0.0f, 0.0f}));
     EXPECT_VEC3("RemoveModel middle: models[1] is m2", scene.models[1].position, ((Vec3){3.0f, 0.0f, 0.0f}));
+
+    AddModel(&scene, MakePrimativeCube());
+    EXPECT_TRUE("AddModel: reuses freed duplicate suffix 'Cube (2)'", strcmp(scene.models[2].name, "Cube (2)") == 0);
+    RemoveModel(&scene, 2);
 
     RemoveModel(&scene, 1);
     RemoveModel(&scene, 0);

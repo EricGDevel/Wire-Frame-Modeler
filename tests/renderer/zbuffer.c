@@ -18,6 +18,7 @@ static Renderer MakeZTestRenderer(RenderSettings *settings, int width, int heigh
     settings->showSolid = true;
     settings->showZBuffer = false;
     settings->showCameras = false;
+    settings->showBackdropGrid = false;
     settings->backgroundColor = (Vec4){0.0f, 0.0f, 0.0f, 1.0f};
 
     Renderer renderer = {};

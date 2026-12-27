@@ -28,9 +28,10 @@ typedef struct RenderSettings {
     // Display & overlay controls
     bool showDebugLayer;
     bool showCameras;
-    bool showWorldAxes;
     bool showStats;
     bool showBoundingBox;
+    bool showBackdropGrid;
+    bool showRenderBounds;
     float normalLength;
     bool scaleWithWindow;
     float pixelsPerUnit;

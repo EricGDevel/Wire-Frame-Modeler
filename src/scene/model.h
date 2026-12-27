@@ -31,6 +31,8 @@ typedef enum {
 } ShadingMode;
 
 typedef struct Model {
+    char name[64];
+
     // Model geometry data
     int vertexCount;
     Vec3 *vertices;
@@ -71,6 +73,8 @@ typedef struct Model {
 } Model;
 
 
+Material MakeDefaultMaterial(void);
+void FormatModelName(const char *path, char *out, int outCap);
 Model LoadModelFromStr(const char *str);
 Model LoadModelFromObjFile(const char *filename);
 Mat4 CalcModelTransform(Model *m);

@@ -1,6 +1,8 @@
 #include "scene/scene.h"
 
 #include <math.h>
+#include <stdio.h>
+#include <string.h>
 #include <raylib.h> // For PI
 #include "stb_ds.h" // For dynamic arrays
 
@@ -32,7 +34,34 @@ LightSource MakeDefaultLight(LightType type) {
     return light;
 }
 
-void AddModel(Scene *scene, Model model) { arrput(scene->models, model); }
+static bool SceneHasModelName(const Scene *scene, const char *name) {
+    int count = (int)arrlen(scene->models);
+    for (int i = 0; i < count; ++i) {
+        if (strcmp(scene->models[i].name, name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void AddModel(Scene *scene, Model model) {
+    if (model.name[0] == '\0') {
+        snprintf(model.name, sizeof(model.name), "Model");
+    }
+    if (SceneHasModelName(scene, model.name)) {
+        char base[sizeof(model.name)];
+        snprintf(base, sizeof(base), "%s", model.name);
+        char candidate[sizeof(model.name)];
+        for (int suffix = 2;; ++suffix) {
+            snprintf(candidate, sizeof(candidate), "%.*s (%d)", (int)(sizeof(candidate) - 16), base, suffix);
+            if (!SceneHasModelName(scene, candidate)) {
+                snprintf(model.name, sizeof(model.name), "%s", candidate);
+                break;
+            }
+        }
+    }
+    arrput(scene->models, model);
+}
 
 void RemoveModel(Scene *scene, int modelIndex) {
     if (modelIndex >= 0 && modelIndex < arrlen(scene->models)) {

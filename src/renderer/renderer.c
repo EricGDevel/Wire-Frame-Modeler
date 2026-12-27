@@ -78,9 +78,10 @@ RenderSettings MakeDefaultRenderSettings(void) {
 
     settings.showDebugLayer = true;
     settings.showCameras = true;
-    settings.showWorldAxes = false;
     settings.showStats = true;
     settings.showBoundingBox = false;
+    settings.showBackdropGrid = true;
+    settings.showRenderBounds = false;
     settings.normalLength = 0.5f;
     settings.scaleWithWindow = true;
     settings.pixelsPerUnit = 450.0f;
@@ -106,25 +107,81 @@ RenderSettings MakeDefaultRenderSettings(void) {
     return settings;
 }
 
+static void DrawBackdropGrid(Renderer *renderer) {
+    const RenderSettings *settings = renderer->settings;
+    int w = settings->width;
+    int h = settings->height;
+    Vec4 bg = settings->backgroundColor;
+    float luma = 0.299f * bg.r + 0.587f * bg.g + 0.114f * bg.b;
+    float delta = (luma < 0.5f) ? 0.045f : -0.055f;
+    Vec4 gridColor = {
+        CLAMP(bg.r + delta, 0.0f, 1.0f),
+        CLAMP(bg.g + delta, 0.0f, 1.0f),
+        CLAMP(bg.b + delta, 0.0f, 1.0f),
+        1.0f,
+    };
+
+    const int spacing = 32;
+    int cx = w / 2;
+    int cy = h / 2;
+    for (int y = 0; y < h; ++y) {
+        bool rowLine = ((y - cy) % spacing == 0);
+        int rowOffset = y * w;
+        if (rowLine) {
+            for (int x = 0; x < w; ++x) {
+                renderer->pixels[rowOffset + x] = gridColor;
+            }
+        } else {
+            int firstX = cx % spacing;
+            if (firstX < 0) {
+                firstX += spacing;
+            }
+            for (int x = firstX; x < w; x += spacing) {
+                renderer->pixels[rowOffset + x] = gridColor;
+            }
+        }
+    }
+}
+
+static void DrawRenderBoundsOverlay(Renderer *renderer) {
+    const RenderSettings *settings = renderer->settings;
+    Vec3 minScr = NDCToScreen((Vec3){-1.0f, -1.0f, 0.0f}, renderer);
+    Vec3 maxScr = NDCToScreen((Vec3){1.0f, 1.0f, 0.0f}, renderer);
+
+    int x0 = CLAMP((int)roundf(minScr.x), 0, settings->width - 1);
+    int y0 = CLAMP((int)roundf(minScr.y), 0, settings->height - 1);
+    int x1 = CLAMP((int)roundf(maxScr.x) - 1, 0, settings->width - 1);
+    int y1 = CLAMP((int)roundf(maxScr.y) - 1, 0, settings->height - 1);
+    if (x0 >= x1 || y0 >= y1) {
+        return;
+    }
+
+    Vec4 col = settings->boundingBoxColor;
+    for (int x = x0; x <= x1; ++x) {
+        if (((x - x0) % 10) < 6) {
+            plotPixel(renderer, x, y0, col);
+            plotPixel(renderer, x, y1, col);
+        }
+    }
+    for (int y = y0; y <= y1; ++y) {
+        if (((y - y0) % 10) < 6) {
+            plotPixel(renderer, x0, y, col);
+            plotPixel(renderer, x1, y, col);
+        }
+    }
+}
+
 void RenderScene(Scene *scene, Renderer *renderer, double time) {
     (void)time;
     const RenderSettings *settings = renderer->settings;
-
-    if (settings->showDebugLayer && settings->showStats) {
-        float scaleH = (float)settings->height / 900.0f;
-        float scaleW = (float)settings->width / 1280.0f;
-        float uiScale = CLAMP(MIN(scaleH, scaleW), 0.85f, 1.5f);
-        int fontSize = CLAMP((int)roundf(14.0f * uiScale), 12, 22);
-        int pad = MAX(8, (int)roundf(12.0f * uiScale));
-        const char *statsText = TextFormat("FPS: %d | Models: %d", GetFPS(), (int)arrlen(scene->models));
-        int textWidth = MeasureText(statsText, fontSize);
-        DrawText(statsText, settings->width - textWidth - pad, pad, fontSize, WHITE);
-    }
 
     // Clear color and Z-buffer before drawing the frame
     int pixelCount = settings->width * settings->height;
     for (int i = 0; i < pixelCount; ++i) {
         renderer->pixels[i] = settings->backgroundColor;
+    }
+    if (settings->showBackdropGrid) {
+        DrawBackdropGrid(renderer);
     }
     ZBufferClear(renderer);
 
@@ -154,5 +211,9 @@ void RenderScene(Scene *scene, Renderer *renderer, double time) {
 
     if (settings->showZBuffer && renderer->zBuffer != NULL) {
         VisualizeZBuffer(renderer);
+    }
+
+    if (settings->showRenderBounds) {
+        DrawRenderBoundsOverlay(renderer);
     }
 }
