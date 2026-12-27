@@ -287,7 +287,7 @@ static float V2Dot(Vec2 v1, Vec2 v2) {
 
 static float V2Length(Vec2 v) {
     float result;
-    result = sqrt(v.x * v.x + v.y * v.y);
+    result = sqrtf(v.x * v.x + v.y * v.y);
     return result;
 }
 
@@ -329,7 +329,7 @@ static float V3Dot(Vec3 v1, Vec3 v2) { return v1.x * v2.x + v1.y * v2.y + v1.z *
 
 static float V3LengthSquared(Vec3 v) { return v.x * v.x + v.y * v.y + v.z * v.z; }
 
-static float V3Length(Vec3 v) { return sqrt(V3LengthSquared(v)); }
+static float V3Length(Vec3 v) { return sqrtf(V3LengthSquared(v)); }
 
 static Vec3 V3Normalize(Vec3 v) {
     Vec3 result;
@@ -386,7 +386,7 @@ static float V4Dot(Vec4 v1, Vec4 v2) { return (v1.x * v2.x) + (v1.y * v2.y) + (v
 
 static float V4LengthSquared(Vec4 v) { return V4Dot(v, v); }
 
-static float V4Length(Vec4 v) { return sqrt(V4LengthSquared(v)); }
+static float V4Length(Vec4 v) { return sqrtf(V4LengthSquared(v)); }
 
 static Vec4 V4Normalize(Vec4 v) {
     Vec4 result;
@@ -541,8 +541,8 @@ static float M2Det(Mat2 m) {
 }
 
 static Mat2 M2Rotate(float theta) {
-    float c = cos(theta);
-    float s = sin(theta);
+    float c = cosf(theta);
+    float s = sinf(theta);
     Mat2 result = {c, -s, s, c};
     return result;
 }
@@ -913,7 +913,7 @@ static Mat4 M4Frustum(float left, float right, float bottom, float top, float zN
 // maybe a good source https://www.mathematik.uni-marburg.de/~thormae/lectures/graphics1/graphics_6_1_eng_web.html#19
 static Mat4 M4Perspective(float fov, float aspect, float zNear, float zFar) {
     float top, bottom, left, right;
-    top = zNear * tan(fov / 2);
+    top = zNear * tanf(fov / 2.0f);
     bottom = -top;
     right = top * aspect;
     left = -right;
