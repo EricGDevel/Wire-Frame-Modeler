@@ -305,8 +305,12 @@ bool GetFaceNormals(const Model *m, const TriangleFace *f, Vec3 *nA, Vec3 *nB, V
 }
 
 void TransformFaceNormalsToWorld(const Model *m, Vec3 nA, Vec3 nB, Vec3 nC, Vec3 *wNA, Vec3 *wNB, Vec3 *wNC) {
-    // Guard against zero scale components to avoid division by zero / NaN normals
-    Vec3 safeScale = V3Clamp(m->scale, EPSILON, INFINITY);
+    // Guard against zero scale components while preserving sign (for reflections)
+    Vec3 safeScale = {
+        copysignf(MAX(fabsf(m->scale.x), EPSILON), m->scale.x),
+        copysignf(MAX(fabsf(m->scale.y), EPSILON), m->scale.y),
+        copysignf(MAX(fabsf(m->scale.z), EPSILON), m->scale.z),
+    };
 
     // Scale vectors to world size
     nA = V3Div(nA, safeScale);

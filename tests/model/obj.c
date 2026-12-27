@@ -394,6 +394,14 @@ static void TestFaceLookupAndWorldTransformHelpers(void) {
     EXPECT_TRUE("TransformFaceNormalsToWorld: zero scale produces finite normal",
                 isfinite(wNA.x) && isfinite(wNA.y) && isfinite(wNA.z));
 
+    // Negative scale (reflection across X) should flip the X normal component
+    m.scale = (Vec3){-1.0f, 1.0f, 1.0f};
+    TransformFaceNormalsToWorld(&m, V3Normalize((Vec3){1.0f, 1.0f, 0.0f}), (Vec3){0.0f, 1.0f, 0.0f},
+                                (Vec3){0.0f, 0.0f, 1.0f}, &wNA, &wNB, &wNC);
+    EXPECT_VEC3("TransformFaceNormalsToWorld: negative X scale mirrors diag normal", wNA,
+                V3Normalize((Vec3){-1.0f, 1.0f, 0.0f}));
+    EXPECT_VEC3("TransformFaceNormalsToWorld: negative X scale keeps Y normal", wNB, ((Vec3){0.0f, 1.0f, 0.0f}));
+
     // 4. GetFaceTextures
     Vec2 tA, tB, tC;
     EXPECT_TRUE("GetFaceTextures: valid face returns true", GetFaceTextures(&m, &m.faces[0], &tA, &tB, &tC));
