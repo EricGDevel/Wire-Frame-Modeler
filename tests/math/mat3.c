@@ -189,6 +189,15 @@ static void TestMat3Rotations(void) {
     Mat3 rotArb = M3RotateV(arbitrarySrc, arbitraryDst);
     EXPECT_VEC3("M3RotateV arbitrary unit vectors", M3MulV3(rotArb, arbitrarySrc), arbitraryDst);
     EXPECT_MAT3("M3RotateV is orthogonal (R^T * R == I)", M3MulM3(M3Transpose(rotArb), rotArb), M3DiagS(1.0f));
+
+    // Edge cases: zero-length vector stays finite; antiparallel vector rotates 180 deg
+    Mat3 rotZero = M3RotateV((Vec3){0.0f, 0.0f, 0.0f}, xAxis);
+    EXPECT_TRUE("M3RotateV zero vector stays finite",
+                isfinite(rotZero.s00) && isfinite(rotZero.s11) && isfinite(rotZero.s22));
+
+    Mat3 rotAnti = M3RotateV(xAxis, V3Neg(xAxis));
+    EXPECT_VEC3("M3RotateV antiparallel (1,0,0) -> (-1,0,0)", M3MulV3(rotAnti, xAxis), V3Neg(xAxis));
+    EXPECT_FLOAT("M3Det(M3RotateV antiparallel) == 1", M3Det(rotAnti), 1.0f);
 }
 
 int main(void) {

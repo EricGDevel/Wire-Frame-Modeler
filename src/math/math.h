@@ -483,14 +483,27 @@ static Mat2 M2DivS(Mat2 m, float s) {
 }
 
 static Vec2 M2MulV2(Mat2 m, Vec2 v) {
-    Vec2 result = {m.s00 * v.x + m.s01 * v.y, m.s10 * v.x + m.s11 + v.y};
+    Vec2 result = {m.s00 * v.x + m.s01 * v.y, m.s10 * v.x + m.s11 * v.y};
     return result;
 }
 
+
+static Vec2 M2GetCol(Mat2 m, int i) { return (Vec2){m.r0.values[i], m.r1.values[i]}; }
+
+
+static Vec2 M2MulRV2(Vec2 v, Mat2 m) {
+    Vec2 result = {};
+    for (int i = 0; i < 2; i++) {
+        result.values[i] = V2Dot(v, M2GetCol(m, i));
+    }
+    return result;
+}
+
+
 static Mat2 M2MulM2(Mat2 m1, Mat2 m2) {
     Mat2 result = {};
-    result.r0 = M2MulV2(m1, m2.r0);
-    result.r1 = M2MulV2(m1, m2.r1);
+    result.r0 = M2MulRV2(m1.r0, m2);
+    result.r1 = M2MulRV2(m1.r1, m2);
     return result;
 }
 
@@ -524,7 +537,11 @@ static Mat2 M2Rotate(float theta) {
 
 static Mat2 M2Inverse(Mat2 m) {
     Mat2 result = {m.s11, -m.s01, -m.s10, m.s00};
-    result = M2DivS(result, M2Det(m));
+    float det = M2Det(m);
+    if (fabsf(det) < EPSILON) {
+        return (Mat2){0, 0, 0, 0};
+    }
+    result = M2DivS(result, det);
     return result;
 }
 
@@ -663,12 +680,26 @@ static Mat3 M3Rotate(float theta, Vec3 axis) {
 
 // Rotates from 'source' into 'dest'
 static Mat3 M3RotateV(Vec3 source, Vec3 dest) {
+    float len_s = V3Length(source), len_d = V3Length(dest);
+    if (fabsf(len_s) < EPSILON || fabsf(len_d) < EPSILON) {
+        return (Mat3){1, 0, 0, 0, 1, 0, 0, 0, 1};
+    }
+
     Vec3 axis = V3Cross(source, dest);
     float dot = V3Dot(source, dest);
-    float len_s = V3Length(source), len_d = V3Length(dest);
+    float cosTheta = CLAMP(dot / (len_s * len_d), -1.0f, 1.0f);
+
+    if (V3Length(axis) < EPSILON) {
+        if (cosTheta > 0.0f) {
+            return (Mat3){1, 0, 0, 0, 1, 0, 0, 0, 1};
+        }
+        // Antiparallel vectors: rotate 180 deg around any axis perpendicular to source
+        Vec3 ref = (fabsf(source.x) < 0.9f * len_s) ? (Vec3){1.0f, 0.0f, 0.0f} : (Vec3){0.0f, 1.0f, 0.0f};
+        axis = V3Cross(source, ref);
+    }
 
     // a*b = |A||B|cos(theta) => theta = arccos((a * b)/(|A||B|))
-    float theta = acosf(CLAMP(dot / (len_s * len_d), -1.0f, 1.0f));
+    float theta = acosf(cosTheta);
 
     return M3Rotate(theta, axis);
 }
@@ -872,27 +903,20 @@ static Mat4 M4Identity() { return M4ScaleS(1.f); }
 // also found in slide 21 of https://odedstein.com/teaching/hs-2026-02360216/Tutorial03.pdf
 // I am a bit confused about the matrix M in some other slides (the one that sets z to zero)
 static Mat4 M4Orthographic(float left, float right, float bottom, float top, float zNear, float zFar) {
-    Mat4 result = {2 / (right - left),
-                   0,
-                   0,
-                   -(right + left) / (right - left),
-                   0,
-                   2 / (top - bottom),
-                   0,
-                   -(top + bottom) / (top - bottom),
-                   0,
-                   0,
-                   -2 / (zFar - zNear),
-                   -(zFar + zNear) / (zFar - zNear),
-                   0,
-                   0,
-                   0,
-                   1};
+    float dx = right - left, dy = top - bottom, dz = zFar - zNear;
+    if (fabsf(dx) < EPSILON || fabsf(dy) < EPSILON || fabsf(dz) < EPSILON) {
+        return M4Identity();
+    }
+    Mat4 result = {2 / dx, 0, 0,       -(right + left) / dx, 0, 2 / dy, 0, -(top + bottom) / dy,
+                   0,      0, -2 / dz, -(zFar + zNear) / dz, 0, 0,      0, 1};
     return result;
 }
 
 static Mat4 M4Frustum(float left, float right, float bottom, float top, float zNear, float zFar) {
     float dVrt = top - bottom, dHrz = right - left, dz = zFar - zNear;
+    if (fabsf(dVrt) < EPSILON || fabsf(dHrz) < EPSILON || fabsf(dz) < EPSILON || zNear <= EPSILON) {
+        return M4Identity();
+    }
     Mat4 result = {2 * zNear / dHrz,
                    0,
                    (right + left) / dHrz,
@@ -925,9 +949,17 @@ static Mat4 M4Perspective(float fov, float aspect, float zNear, float zFar) {
 }
 
 static Mat4 M4LookAt(Vec3 eye, Vec3 target, Vec3 up) {
-    //Mat4 result = {};
-    Vec3 n = V3Normalize(V3Sub(eye, target));
-    Vec3 u = V3Normalize(V3Cross(up, n));
+    Vec3 diff = V3Sub(eye, target);
+    if (V3Length(diff) < EPSILON) {
+        return M4Translate(V3Neg(eye));
+    }
+    Vec3 n = V3Normalize(diff);
+    Vec3 side = V3Cross(up, n);
+    if (V3Length(side) < EPSILON) {
+        Vec3 fallbackUp = (fabsf(n.y) < 0.9f) ? (Vec3){0.0f, 1.0f, 0.0f} : (Vec3){1.0f, 0.0f, 0.0f};
+        side = V3Cross(fallbackUp, n);
+    }
+    Vec3 u = V3Normalize(side);
     Vec3 v = V3Normalize(V3Cross(n, u));
     return M4MulM4(M3toM4((Mat3){.r0 = u, .r1 = v, .r2 = n}), M4Translate(V3Neg(eye)));
 }
