@@ -30,6 +30,8 @@ typedef struct RenderSettings {
     bool showCameras;
     bool showStats;
     bool showBoundingBox;
+    bool showBackdropGrid;
+    bool showRenderBounds;
     float normalLength;
     bool scaleWithWindow;
     float pixelsPerUnit;

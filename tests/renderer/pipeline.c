@@ -60,6 +60,7 @@ static Renderer MakeTestRenderer(RenderSettings *settings, int width, int height
     settings->height = height;
     settings->showStats = false; // Avoid Raylib DrawText without an initialized window
     settings->showProblem = false; // Avoid Raylib DrawCircleLines without an initialized window
+    settings->showBackdropGrid = false; // Keep solid backgroundColor for exact pixel counting
     settings->showWireframe = true; // This suite tests wireframe pipeline behavior
 
     Renderer renderer = {};
@@ -525,6 +526,35 @@ static void TestVertexNormalsDrawing(void) {
     free(renderer.pixels);
 }
 
+static void TestBackdropGridAndRenderBounds(void) {
+    RenderSettings defaults = MakeDefaultRenderSettings();
+    EXPECT_TRUE("MakeDefaultRenderSettings: showBackdropGrid defaults to true", defaults.showBackdropGrid);
+    EXPECT_TRUE("MakeDefaultRenderSettings: showRenderBounds defaults to false", !defaults.showRenderBounds);
+
+    RenderSettings settings;
+    Renderer renderer = MakeTestRenderer(&settings, 128, 96);
+    settings.showWireframe = false;
+    settings.showCameras = false;
+    settings.showBackdropGrid = true;
+    settings.showRenderBounds = false;
+
+    Scene scene = {};
+    AddCamera(&scene, MakeDefaultCamera());
+
+    RenderScene(&scene, &renderer, 0.0);
+    int nonBgGrid = (128 * 96) - CountPixelsWithColor(&renderer, settings.backgroundColor);
+    EXPECT_TRUE("BackdropGrid: draws subtle grid pixels over background", nonBgGrid > 0 && nonBgGrid < 128 * 96);
+
+    settings.showBackdropGrid = false;
+    settings.showRenderBounds = true;
+    RenderScene(&scene, &renderer, 0.0);
+    int boundsPixels = CountPixelsWithColor(&renderer, settings.boundingBoxColor);
+    EXPECT_TRUE("RenderBounds: draws dashed NDC boundary frame", boundsPixels > 20);
+
+    arrfree(scene.cameras);
+    free(renderer.pixels);
+}
+
 int main(void) {
     SetTraceLogLevel(LOG_ERROR);
     PrintSuiteHeader("Running Renderer, Color & Frustum Culling Unit Tests");
@@ -538,6 +568,7 @@ int main(void) {
     TestLiangBarskyClipper();
     TestFaceNormalsDrawing();
     TestVertexNormalsDrawing();
+    TestBackdropGridAndRenderBounds();
 
     return TestSummary();
 }
