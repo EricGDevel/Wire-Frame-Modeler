@@ -1410,7 +1410,7 @@ static void DrawColorPickerPopup(UiContext *ui) {
     static float hue = 0.f;
     Vec3 curRgb = (val4 != NULL) ? val4->rgb : *val3;
     Vector3 hsv = ConvertRGBtoHSV((Vector3){curRgb.r, curRgb.g, curRgb.b});
-    if (hsv.y > 0.f && hsv.z > 0.f) {
+    if (hsv.y > EPSILON && hsv.z > EPSILON) {
         hue = hsv.x;
     } else {
         hsv.x = hue;

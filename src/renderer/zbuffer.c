@@ -119,7 +119,7 @@ static void DrawHorizontalSpan(Renderer *renderer, const ShadeContext *shadeCont
     }
 
     float dx = right.screenPos.x - left.screenPos.x;
-    float zStep = (dx > 1e-6f) ? ((right.screenPos.z - left.screenPos.z) / dx) : 0.0f;
+    float zStep = (dx > EPSILON) ? ((right.screenPos.z - left.screenPos.z) / dx) : 0.0f;
     float z = left.screenPos.z + (((float)xStart + 0.5f) - left.screenPos.x) * zStep;
     int rowOffset = y * width;
 
@@ -159,7 +159,7 @@ static void DrawTriangleZ(Renderer *renderer, const ShadeContext *shadeContext, 
         if (signedArea <= 0.0f) {
             return;
         }
-    } else if (fabsf(signedArea) < 1e-6f) {
+    } else if (fabsf(signedArea) < EPSILON) {
         return;
     }
 
@@ -181,7 +181,7 @@ static void DrawTriangleZ(Renderer *renderer, const ShadeContext *shadeContext, 
     }
 
     float totalHeight = v2.screenPos.y - v0.screenPos.y;
-    if (totalHeight < 1e-6f) {
+    if (totalHeight < EPSILON) {
         return;
     }
 
@@ -208,13 +208,13 @@ static void DrawTriangleZ(Renderer *renderer, const ShadeContext *shadeContext, 
 
         ShadeVertex shortEdge;
         if (rowY < v1.screenPos.y) {
-            if (topHeight < 1e-6f) {
+            if (topHeight < EPSILON) {
                 continue;
             }
             float tShort = (rowY - v0.screenPos.y) / topHeight;
             shortEdge = LerpShadeVertex(v0, tShort, v1);
         } else {
-            if (bottomHeight < 1e-6f) {
+            if (bottomHeight < EPSILON) {
                 continue;
             }
             float tShort = (rowY - v1.screenPos.y) / bottomHeight;
@@ -253,7 +253,7 @@ void VisualizeZBuffer(Renderer *renderer) {
         if (!isfinite(z)) {
             renderer->pixels[i] = (Vec4){0.0f, 0.0f, 0.0f, 1.0f};
         } else {
-            float t = (range > 1e-5f) ? ((z - minZ) / range) : ((z + 1.0f) * 0.5f);
+            float t = (range > EPSILON) ? ((z - minZ) / range) : ((z + 1.0f) * 0.5f);
             float brightness = 1.0f - CLAMP(t, 0.0f, 1.0f);
             renderer->pixels[i] = (Vec4){brightness, brightness, brightness, 1.0f};
         }

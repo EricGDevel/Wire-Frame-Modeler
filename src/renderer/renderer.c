@@ -64,7 +64,7 @@ Vec2i V4toScreen(Vec4 v, const Renderer *r) {
     return (Vec2i){(int)screen.x, (int)screen.y};
 }
 
-bool IsClipPointVisible(Vec4 v) { return (v.w > 0) && (-v.w <= v.z) && (v.z <= v.w); }
+bool IsClipPointVisible(Vec4 v) { return (v.w > EPSILON) && (-v.w <= v.z) && (v.z <= v.w); }
 
 RenderSettings MakeDefaultRenderSettings(void) {
     RenderSettings settings = {};
