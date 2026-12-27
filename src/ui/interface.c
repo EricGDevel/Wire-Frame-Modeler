@@ -231,7 +231,7 @@ static void SyncCameraVectorsFromRotation(Camera *cam) {
         return;
     }
     float dist = V3Length(V3Sub(cam->target, cam->Position));
-    if (dist < EPSILON) {
+    if (IS_ZERO(dist)) {
         dist = 3.0f;
     }
     Mat3 basis = GetRotationM3(cam->rotation);
@@ -247,7 +247,7 @@ void FocusCameraOnPoint(Camera *cam, Vec3 targetPos) {
     }
     Vec3 dir = V3Sub(targetPos, cam->Position);
     float dist = V3Length(dir);
-    if (dist < EPSILON) {
+    if (IS_ZERO(dist)) {
         return;
     }
     cam->target = targetPos;
@@ -562,7 +562,7 @@ static void HandleSceneInput(UiContext *ui) {
     if (IsKeyDown(KEY_S)) {
         moveDelta.z += step;
     }
-    if (V3LengthSquared(moveDelta) > EPSILON) {
+    if (!IS_ZERO(V3LengthSquared(moveDelta))) {
         ApplyTranslationDelta(targetPos, *targetRot, activeCam, controlMod, moveDelta, relCam);
     }
 
@@ -586,7 +586,7 @@ static void HandleSceneInput(UiContext *ui) {
     if (IsKeyDown(KEY_E)) {
         rotDelta.z -= step;
     }
-    if (V3LengthSquared(rotDelta) > EPSILON) {
+    if (!IS_ZERO(V3LengthSquared(rotDelta))) {
         ApplyRotationDelta(targetRot, activeCam, controlMod, rotDelta);
     }
 
@@ -1410,7 +1410,7 @@ static void DrawColorPickerPopup(UiContext *ui) {
     static float hue = 0.f;
     Vec3 curRgb = (val4 != NULL) ? val4->rgb : *val3;
     Vector3 hsv = ConvertRGBtoHSV((Vector3){curRgb.r, curRgb.g, curRgb.b});
-    if (hsv.y > EPSILON && hsv.z > EPSILON) {
+    if (!IS_ZERO(hsv.y) && !IS_ZERO(hsv.z)) {
         hue = hsv.x;
     } else {
         hsv.x = hue;

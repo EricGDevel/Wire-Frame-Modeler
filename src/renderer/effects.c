@@ -19,7 +19,7 @@ float NDCToWorldDepth(float zNdc, const Camera *cam) {
     }
 
     float denom = LERP(zFar, t, zNear);
-    if (fabsf(denom) < EPSILON) {
+    if (IS_ZERO(denom)) {
         return zFar;
     }
     return (zNear * zFar) / denom;

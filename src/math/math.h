@@ -5,6 +5,7 @@
 #include <stdbool.h>
 
 #define EPSILON 1e-8f
+#define IS_ZERO(x) (fabsf(x) < EPSILON)
 #define MIN(a, b) (((a) > (b)) ? (b) : (a))
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
 #define ABS(a) (((a) >= 0) ? (a) : -(a))
@@ -292,7 +293,7 @@ static float V2Length(Vec2 v) {
 
 static Vec2 V2Normalize(Vec2 v) {
     float len = V2Length(v);
-    if (len < EPSILON) {
+    if (IS_ZERO(len)) {
         return v;
     }
     Vec2 result = {v.x / len, v.y / len};
@@ -333,7 +334,7 @@ static float V3Length(Vec3 v) { return sqrt(V3LengthSquared(v)); }
 static Vec3 V3Normalize(Vec3 v) {
     Vec3 result;
     float length = V3Length(v);
-    if (length < EPSILON) {
+    if (IS_ZERO(length)) {
         return v;
     }
 
@@ -390,7 +391,7 @@ static float V4Length(Vec4 v) { return sqrt(V4LengthSquared(v)); }
 static Vec4 V4Normalize(Vec4 v) {
     Vec4 result;
     float length = V4Length(v);
-    if (length < EPSILON) {
+    if (IS_ZERO(length)) {
         return v;
     }
 
@@ -538,7 +539,7 @@ static Mat2 M2Rotate(float theta) {
 static Mat2 M2Inverse(Mat2 m) {
     Mat2 result = {m.s11, -m.s01, -m.s10, m.s00};
     float det = M2Det(m);
-    if (fabsf(det) < EPSILON) {
+    if (IS_ZERO(det)) {
         return (Mat2){0, 0, 0, 0};
     }
     result = M2DivS(result, det);
@@ -681,7 +682,7 @@ static Mat3 M3Rotate(float theta, Vec3 axis) {
 // Rotates from 'source' into 'dest'
 static Mat3 M3RotateV(Vec3 source, Vec3 dest) {
     float len_s = V3Length(source), len_d = V3Length(dest);
-    if (fabsf(len_s) < EPSILON || fabsf(len_d) < EPSILON) {
+    if (IS_ZERO(len_s) || IS_ZERO(len_d)) {
         return (Mat3){1, 0, 0, 0, 1, 0, 0, 0, 1};
     }
 
@@ -689,7 +690,7 @@ static Mat3 M3RotateV(Vec3 source, Vec3 dest) {
     float dot = V3Dot(source, dest);
     float cosTheta = CLAMP(dot / (len_s * len_d), -1.0f, 1.0f);
 
-    if (V3Length(axis) < EPSILON) {
+    if (IS_ZERO(V3Length(axis))) {
         if (cosTheta > 0.0f) {
             return (Mat3){1, 0, 0, 0, 1, 0, 0, 0, 1};
         }
@@ -719,7 +720,7 @@ static Mat3 M3Adj(Mat3 m) {
 // https://www.geeksforgeeks.org/maths/inverse-of-3x3-matrix/
 static Mat3 M3Inverse(Mat3 m) {
     float det = M3Det(m);
-    if (fabsf(det) < EPSILON) {
+    if (IS_ZERO(det)) {
         return m;
     }
 
@@ -783,7 +784,7 @@ static Vec4 M4MulV4(Mat4 m, Vec4 v) {
 
 static Vec3 M4MulV3(Mat4 m, Vec3 v) {
     Vec4 u = M4MulV4(m, (Vec4){v.x, v.y, v.z, 1.f});
-    if (ABS(u.w) < EPSILON) {
+    if (IS_ZERO(u.w)) {
         return v;
     }
 
@@ -904,7 +905,7 @@ static Mat4 M4Identity() { return M4ScaleS(1.f); }
 // I am a bit confused about the matrix M in some other slides (the one that sets z to zero)
 static Mat4 M4Orthographic(float left, float right, float bottom, float top, float zNear, float zFar) {
     float dx = right - left, dy = top - bottom, dz = zFar - zNear;
-    if (fabsf(dx) < EPSILON || fabsf(dy) < EPSILON || fabsf(dz) < EPSILON) {
+    if (IS_ZERO(dx) || IS_ZERO(dy) || IS_ZERO(dz)) {
         return M4Identity();
     }
     Mat4 result = {2 / dx, 0, 0,       -(right + left) / dx, 0, 2 / dy, 0, -(top + bottom) / dy,
@@ -914,7 +915,7 @@ static Mat4 M4Orthographic(float left, float right, float bottom, float top, flo
 
 static Mat4 M4Frustum(float left, float right, float bottom, float top, float zNear, float zFar) {
     float dVrt = top - bottom, dHrz = right - left, dz = zFar - zNear;
-    if (fabsf(dVrt) < EPSILON || fabsf(dHrz) < EPSILON || fabsf(dz) < EPSILON || zNear <= EPSILON) {
+    if (IS_ZERO(dVrt) || IS_ZERO(dHrz) || IS_ZERO(dz) || zNear <= EPSILON) {
         return M4Identity();
     }
     Mat4 result = {2 * zNear / dHrz,
@@ -950,12 +951,12 @@ static Mat4 M4Perspective(float fov, float aspect, float zNear, float zFar) {
 
 static Mat4 M4LookAt(Vec3 eye, Vec3 target, Vec3 up) {
     Vec3 diff = V3Sub(eye, target);
-    if (V3Length(diff) < EPSILON) {
+    if (IS_ZERO(V3Length(diff))) {
         return M4Translate(V3Neg(eye));
     }
     Vec3 n = V3Normalize(diff);
     Vec3 side = V3Cross(up, n);
-    if (V3Length(side) < EPSILON) {
+    if (IS_ZERO(V3Length(side))) {
         Vec3 fallbackUp = (fabsf(n.y) < 0.9f) ? (Vec3){0.0f, 1.0f, 0.0f} : (Vec3){1.0f, 0.0f, 0.0f};
         side = V3Cross(fallbackUp, n);
     }
