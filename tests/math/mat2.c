@@ -17,7 +17,7 @@ static void TestMat2BasicOps(void) {
 static void TestMat2MulAndInverse(void) {
     Mat2 a = {1.0f, 2.0f, 3.0f, 4.0f};
     Mat2 b = {2.0f, 0.0f, 1.0f, 2.0f};
-    Mat2 identity = M2Diag(1.0f, 1.0f);
+    Mat2 identity = MAT2_IDENTITY;
 
     // M2MulV2: [1 2; 3 4] * (5, 6) = (17, 39)
     EXPECT_VEC2("M2MulV2 general", M2MulV2(a, (Vec2){5.0f, 6.0f}), ((Vec2){17.0f, 39.0f}));
@@ -39,7 +39,7 @@ static void TestMat2MulAndInverse(void) {
     // Singular matrix (det == 0) should return finite zero matrix
     Mat2 singular = {1.0f, 2.0f, 2.0f, 4.0f};
     EXPECT_FLOAT("M2Det(singular) == 0", M2Det(singular), 0.0f);
-    EXPECT_MAT2("M2Inverse(singular) == 0", M2Inverse(singular), ((Mat2){0.0f, 0.0f, 0.0f, 0.0f}));
+    EXPECT_MAT2("M2Inverse(singular) == 0", M2Inverse(singular), MAT2_ZERO);
 
     // M2Rotate +90 deg maps (1, 0) -> (0, 1)
     Mat2 rot90 = M2Rotate(PI_F * 0.5f);

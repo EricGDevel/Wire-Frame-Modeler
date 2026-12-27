@@ -17,8 +17,8 @@ static void TestMat4UnionLayout(void) {
 }
 
 static void TestM4MulV4(void) {
-    Mat4 zero = M4DiagS(0.0f);
-    Mat4 identity = M4Identity();
+    Mat4 zero = MAT4_ZERO;
+    Mat4 identity = MAT4_IDENTITY;
     Mat4 a = {
         .r0 = {1.0f, 2.0f, 3.0f, 4.0f},
         .r1 = {5.0f, 6.0f, 7.0f, 8.0f},
@@ -50,8 +50,8 @@ static void TestM4MulV4(void) {
 }
 
 static void TestM4MulM4(void) {
-    Mat4 zero = M4DiagS(0.0f);
-    Mat4 identity = M4Identity();
+    Mat4 zero = MAT4_ZERO;
+    Mat4 identity = MAT4_IDENTITY;
     Mat4 a = {
         .r0 = {1.0f, 2.0f, 0.0f, 1.0f},
         .r1 = {0.0f, 1.0f, 1.0f, 0.0f},
@@ -109,7 +109,7 @@ static void TestM4MulM4(void) {
 }
 
 static void TestM4Transpose(void) {
-    Mat4 identity = M4Identity();
+    Mat4 identity = MAT4_IDENTITY;
     Mat4 a = {
         .r0 = {1.0f, 2.0f, 3.0f, 4.0f},
         .r1 = {5.0f, 6.0f, 7.0f, 8.0f},
@@ -152,8 +152,8 @@ static void TestM4Transpose(void) {
 }
 
 static void TestM4Det(void) {
-    Mat4 zero = M4DiagS(0.0f);
-    Mat4 identity = M4Identity();
+    Mat4 zero = MAT4_ZERO;
+    Mat4 identity = MAT4_IDENTITY;
 
     // Basic & diagonal matrices
     EXPECT_FLOAT("M4Det(Identity) == 1", M4Det(identity), 1.0f);
@@ -247,7 +247,7 @@ static void TestM4RotateV(void) {
     EXPECT_FLOAT("M4Det(M4RotateV arbitrary) == 1", M4Det(rotArb), 1.0f);
 
     // Orthogonality: R^T * R == I
-    EXPECT_MAT4("M4RotateV is orthogonal (R^T * R == I)", M4MulM4(M4Transpose(rotArb), rotArb), M4Identity());
+    EXPECT_MAT4("M4RotateV is orthogonal (R^T * R == I)", M4MulM4(M4Transpose(rotArb), rotArb), MAT4_IDENTITY);
 }
 
 static void TestM4Translate(void) {
@@ -263,7 +263,7 @@ static void TestM4Translate(void) {
     EXPECT_MAT4("M4Translate explicit entries", t, expectedT);
 
     // Zero translation
-    EXPECT_MAT4("M4Translate(0) == Identity", M4Translate((Vec3){0.0f, 0.0f, 0.0f}), M4Identity());
+    EXPECT_MAT4("M4Translate(0) == Identity", M4Translate((Vec3){0.0f, 0.0f, 0.0f}), MAT4_IDENTITY);
 
     // Translation of a point (w = 1)
     Vec4 p = {1.0f, 2.0f, 3.0f, 1.0f};
@@ -279,7 +279,7 @@ static void TestM4Translate(void) {
                 M4Translate(V3Add(v, v2)));
 
     // Inverse translation: T(v) * T(-v) == Identity
-    EXPECT_MAT4("M4Translate inverse T(v) * T(-v) == I", M4MulM4(t, M4Translate(V3Neg(v))), M4Identity());
+    EXPECT_MAT4("M4Translate inverse T(v) * T(-v) == I", M4MulM4(t, M4Translate(V3Neg(v))), MAT4_IDENTITY);
 
     // Determinant of translation matrix
     EXPECT_FLOAT("M4Det(M4Translate) == 1", M4Det(t), 1.0f);

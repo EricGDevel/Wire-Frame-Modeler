@@ -444,6 +444,19 @@ typedef union Mat4 {
     Vec4 rows[4];
 } Mat4;
 
+#define MAT2_ZERO ((Mat2){0})
+#define MAT2_IDENTITY ((Mat2){.r0 = {1.0f, 0.0f}, .r1 = {0.0f, 1.0f}})
+
+#define MAT3_ZERO ((Mat3){0})
+#define MAT3_IDENTITY ((Mat3){.r0 = {1.0f, 0.0f, 0.0f}, .r1 = {0.0f, 1.0f, 0.0f}, .r2 = {0.0f, 0.0f, 1.0f}})
+
+#define MAT4_ZERO ((Mat4){0})
+#define MAT4_IDENTITY                                                                                                  \
+    ((Mat4){.r0 = {1.0f, 0.0f, 0.0f, 0.0f},                                                                            \
+            .r1 = {0.0f, 1.0f, 0.0f, 0.0f},                                                                            \
+            .r2 = {0.0f, 0.0f, 1.0f, 0.0f},                                                                            \
+            .r3 = {0.0f, 0.0f, 0.0f, 1.0f}})
+
 //
 // Matrix functions
 //
@@ -502,7 +515,7 @@ static Vec2 M2MulRV2(Vec2 v, Mat2 m) {
 
 
 static Mat2 M2MulM2(Mat2 m1, Mat2 m2) {
-    Mat2 result = {};
+    Mat2 result = MAT2_ZERO;
     result.r0 = M2MulRV2(m1.r0, m2);
     result.r1 = M2MulRV2(m1.r1, m2);
     return result;
@@ -516,10 +529,8 @@ static Mat2 M2Transpose(Mat2 m) {
 }
 
 static Mat2 M2Diag(float s00, float s11) {
-    Mat2 result;
+    Mat2 result = MAT2_ZERO;
     result.s00 = s00;
-    result.s01 = 0.0f;
-    result.s10 = 0.0f;
     result.s11 = s11;
     return result;
 }
@@ -540,7 +551,7 @@ static Mat2 M2Inverse(Mat2 m) {
     Mat2 result = {m.s11, -m.s01, -m.s10, m.s00};
     float det = M2Det(m);
     if (IS_ZERO(det)) {
-        return (Mat2){0, 0, 0, 0};
+        return MAT2_ZERO;
     }
     result = M2DivS(result, det);
     return result;
@@ -558,7 +569,7 @@ static Mat3 M3Neg(Mat3 m) {
 }
 
 static Mat3 M3Add(Mat3 m1, Mat3 m2) {
-    Mat3 result = {};
+    Mat3 result = MAT3_ZERO;
     for (int i = 0; i < 3; i++) {
         result.rows[i] = V3Add(m1.rows[i], m2.rows[i]);
     }
@@ -566,7 +577,7 @@ static Mat3 M3Add(Mat3 m1, Mat3 m2) {
 }
 
 static Mat3 M3Sub(Mat3 m1, Mat3 m2) {
-    Mat3 result = {};
+    Mat3 result = MAT3_ZERO;
     for (int i = 0; i < 3; i++) {
         result.rows[i] = V3Sub(m1.rows[i], m2.rows[i]);
     }
@@ -607,7 +618,7 @@ static Vec3 M3MulRV3(Vec3 v, Mat3 m) {
 }
 
 static Mat3 M3MulM3(Mat3 m1, Mat3 m2) {
-    Mat3 result = {};
+    Mat3 result = MAT3_ZERO;
     for (int i = 0; i < 3; i++) {
         result.rows[i] = M3MulRV3(m1.rows[i], m2);
     }
@@ -618,7 +629,7 @@ static Mat3 M3MulM3(Mat3 m1, Mat3 m2) {
 static bool M3Eq(Mat3 m1, Mat3 m2) { return V3Eq(m1.r0, m2.r0) && V3Eq(m1.r1, m2.r1) && V3Eq(m1.r2, m2.r2); }
 
 static Mat3 M3Transpose(Mat3 m) {
-    Mat3 result = {};
+    Mat3 result = MAT3_ZERO;
     for (int i = 0; i < 3; i++) {
         result.rows[i] = M3GetCol(m, i);
     }
@@ -626,20 +637,10 @@ static Mat3 M3Transpose(Mat3 m) {
 }
 
 static Mat3 M3Diag(float s00, float s11, float s22) {
-    Mat3 result;
-
+    Mat3 result = MAT3_ZERO;
     result.s00 = s00;
-    result.s01 = 0.f;
-    result.s02 = 0.f;
-
-    result.s10 = 0.f;
     result.s11 = s11;
-    result.s12 = 0.f;
-
-    result.s20 = 0.f;
-    result.s21 = 0.f;
     result.s22 = s22;
-
     return result;
 }
 
@@ -662,7 +663,6 @@ static float M3Det(Mat3 m) {
 static Mat3 M3Rotate(float theta, Vec3 axis) {
     Vec3 norm_axis = V3Normalize(axis);
     float c_theta = cosf(theta), s_theta = sinf(theta);
-    Mat3 identity = (Mat3){1, 0, 0, 0, 1, 0, 0, 0, 1};
 
     // Cross product matrix multiplied with by axis of rotation
     Mat3 cross_matrix = (Mat3){
@@ -676,14 +676,14 @@ static Mat3 M3Rotate(float theta, Vec3 axis) {
     result = M3Add(result, tmp);
 
     // I + cross_matrix * (sin(theta)) + cross_matrix^2 * (1 - cos(theta))
-    return M3Add(identity, result);
+    return M3Add(MAT3_IDENTITY, result);
 }
 
 // Rotates from 'source' into 'dest'
 static Mat3 M3RotateV(Vec3 source, Vec3 dest) {
     float len_s = V3Length(source), len_d = V3Length(dest);
     if (IS_ZERO(len_s) || IS_ZERO(len_d)) {
-        return (Mat3){1, 0, 0, 0, 1, 0, 0, 0, 1};
+        return MAT3_IDENTITY;
     }
 
     Vec3 axis = V3Cross(source, dest);
@@ -692,7 +692,7 @@ static Mat3 M3RotateV(Vec3 source, Vec3 dest) {
 
     if (IS_ZERO(V3Length(axis))) {
         if (cosTheta > 0.0f) {
-            return (Mat3){1, 0, 0, 0, 1, 0, 0, 0, 1};
+            return MAT3_IDENTITY;
         }
         // Antiparallel vectors: rotate 180 deg around any axis perpendicular to source
         Vec3 ref = (fabsf(source.x) < 0.9f * len_s) ? (Vec3){1.0f, 0.0f, 0.0f} : (Vec3){0.0f, 1.0f, 0.0f};
@@ -792,10 +792,9 @@ static Vec3 M4MulV3(Mat4 m, Vec3 v) {
 }
 
 static Mat4 M4MulM4(Mat4 m1, Mat4 m2) {
-    Mat4 result = {};
+    Mat4 result = MAT4_ZERO;
     for (int i = 0; i < 4; i++) {
         for (int j = 0; j < 4; j++) {
-            result.rows[i].values[j] = 0;
             for (int k = 0; k < 4; k++) {
                 result.rows[i].values[j] += m1.rows[i].values[k] * m2.rows[k].values[j];
             }
@@ -809,7 +808,7 @@ static bool M4Eq(Mat4 m1, Mat4 m2) {
 }
 
 static Mat4 M4Transpose(Mat4 m) {
-    Mat4 result = {};
+    Mat4 result = MAT4_ZERO;
     for (int i = 0; i < 4; i++) {
         for (int j = 0; j < 4; j++) {
             result.rows[j].values[i] = m.rows[i].values[j]; //locality optimization?
@@ -819,28 +818,11 @@ static Mat4 M4Transpose(Mat4 m) {
 }
 
 static Mat4 M4Diag(float s00, float s11, float s22, float s33) {
-    Mat4 result;
-
+    Mat4 result = MAT4_ZERO;
     result.s00 = s00;
-    result.s01 = 0.f;
-    result.s02 = 0.f;
-    result.s03 = 0.f;
-
-    result.s10 = 0.f;
     result.s11 = s11;
-    result.s12 = 0.f;
-    result.s13 = 0.f;
-
-    result.s20 = 0.f;
-    result.s21 = 0.f;
     result.s22 = s22;
-    result.s23 = 0.f;
-
-    result.s30 = 0.f;
-    result.s31 = 0.f;
-    result.s32 = 0.f;
     result.s33 = s33;
-
     return result;
 }
 
@@ -867,22 +849,16 @@ static Mat3 M4toM3(Mat4 m) {
 }
 
 static Mat4 M3toM4(Mat3 m) {
-    Mat4 result = {m.s00, m.s01, m.s02, 0, m.s10, m.s11, m.s12, 0, m.s20, m.s21, m.s22, 0, 0, 0, 0, 1};
+    Mat4 result = MAT4_IDENTITY;
+    result.r0.xyz = m.r0;
+    result.r1.xyz = m.r1;
+    result.r2.xyz = m.r2;
     return result;
 }
 
-static Mat4 M4Rotate(float theta, Vec3 axis) {
-    //Mat4 result = {};
-    //Mat3 id = M3DiagS(1);
-    Mat4 result = M3toM4(M3Rotate(theta, axis));
-    return result;
-}
+static Mat4 M4Rotate(float theta, Vec3 axis) { return M3toM4(M3Rotate(theta, axis)); }
 
-static Mat4 M4RotateV(Vec3 source, Vec3 dest) {
-    Mat4 result = {};
-    result = M3toM4(M3RotateV(source, dest));
-    return result;
-}
+static Mat4 M4RotateV(Vec3 source, Vec3 dest) { return M3toM4(M3RotateV(source, dest)); }
 
 static Mat4 M4Scale(float x, float y, float z) { return M4Diag(x, y, z, 1.f); }
 
@@ -891,14 +867,14 @@ static Mat4 M4ScaleV3(Vec3 v) { return M4Scale(v.x, v.y, v.z); }
 static Mat4 M4ScaleS(float s) { return M4Scale(s, s, s); }
 
 static Mat4 M4Translate(Vec3 v) {
-    Mat4 result = M4DiagS(1.f);
+    Mat4 result = MAT4_IDENTITY;
     result.s03 = v.x;
     result.s13 = v.y;
     result.s23 = v.z;
     return result;
 }
 
-static Mat4 M4Identity() { return M4ScaleS(1.f); }
+static Mat4 M4Identity() { return MAT4_IDENTITY; }
 
 // matrix taken from slide 15 in https://courses.grainger.illinois.edu/cs418/sp2018/slides/CS418-Lecture9-OrthoProjection.pdf
 // also found in slide 21 of https://odedstein.com/teaching/hs-2026-02360216/Tutorial03.pdf
@@ -906,35 +882,31 @@ static Mat4 M4Identity() { return M4ScaleS(1.f); }
 static Mat4 M4Orthographic(float left, float right, float bottom, float top, float zNear, float zFar) {
     float dx = right - left, dy = top - bottom, dz = zFar - zNear;
     if (IS_ZERO(dx) || IS_ZERO(dy) || IS_ZERO(dz)) {
-        return M4Identity();
+        return MAT4_IDENTITY;
     }
-    Mat4 result = {2 / dx, 0, 0,       -(right + left) / dx, 0, 2 / dy, 0, -(top + bottom) / dy,
-                   0,      0, -2 / dz, -(zFar + zNear) / dz, 0, 0,      0, 1};
+    Mat4 result = MAT4_IDENTITY;
+    result.s00 = 2.0f / dx;
+    result.s03 = -(right + left) / dx;
+    result.s11 = 2.0f / dy;
+    result.s13 = -(top + bottom) / dy;
+    result.s22 = -2.0f / dz;
+    result.s23 = -(zFar + zNear) / dz;
     return result;
 }
 
 static Mat4 M4Frustum(float left, float right, float bottom, float top, float zNear, float zFar) {
     float dVrt = top - bottom, dHrz = right - left, dz = zFar - zNear;
     if (IS_ZERO(dVrt) || IS_ZERO(dHrz) || IS_ZERO(dz) || zNear <= EPSILON) {
-        return M4Identity();
+        return MAT4_IDENTITY;
     }
-    Mat4 result = {2 * zNear / dHrz,
-                   0,
-                   (right + left) / dHrz,
-                   0,
-                   0,
-                   2 * zNear / dVrt,
-                   (top + bottom) / dVrt,
-                   0,
-                   0,
-                   0,
-                   -(zFar + zNear) / dz,
-                   -2 * zNear * zFar / dz,
-                   0,
-                   0,
-                   -1,
-                   0};
-    //DONE?(now)
+    Mat4 result = MAT4_ZERO;
+    result.s00 = 2.0f * zNear / dHrz;
+    result.s02 = (right + left) / dHrz;
+    result.s11 = 2.0f * zNear / dVrt;
+    result.s12 = (top + bottom) / dVrt;
+    result.s22 = -(zFar + zNear) / dz;
+    result.s23 = -2.0f * zNear * zFar / dz;
+    result.s32 = -1.0f;
     return result;
 }
 
