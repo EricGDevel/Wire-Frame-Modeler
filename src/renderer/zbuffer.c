@@ -7,6 +7,15 @@
 #include "math/math.h"
 #include "stb_ds.h" // For dynamic arrays
 
+
+
+//attempt to implement pseudocode
+void scanLineZBuffer(Scene scene){
+    //allocate the scene2d array
+    Triangle2D* scene2d = //stbds or something
+    scene2d = projectScene(scene);
+}
+
 // Resets every pixel's stored depth to infinity before drawing a new frame.
 void ZBufferClear(Renderer *renderer) {
     if (renderer->zBuffer == NULL) {
